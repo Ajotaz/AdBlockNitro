@@ -9,22 +9,3 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
-## [1.2.3] — 2026-11-28
-
-Muros anti-adblock y coherencia del ocultado con el estado.
-
-### Añadido
-- **Neutralización de muros anti-adblock** (ABN-033): detecta overlays de pantalla completa
-  (`position` fixed/absolute, `z-index ≥ 1000`, ≥60 % del viewport, texto de adblock y ser el
-  elemento superior en el centro) y los oculta restaurando el scroll.
-- Prueba `legit-modal.html` en el banco: garantiza que un diálogo de login grande **no** se toca.
-
-### Corregido
-- **El CSS de ocultado seguía aplicándose con la extensión pausada o el sitio permitido** (ABN-040).
-  Todo el ocultado va ahora bajo `html:not([data-abn-off])` y `content.js` pone ese atributo cuando
-  el bloqueo no aplica. Afecta a `inject.css` y a los 3 000 selectores de `rules/cosmetic.css`.
-- Si `content.js` no consigue el estado (service worker ocupado), ya **no** borra nodos ni neutraliza
-  muros a ciegas: falla del lado seguro y deja actuar a la capa de red.
-
----
-

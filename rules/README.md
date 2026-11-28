@@ -15,7 +15,7 @@ van en `tools/build_filters.py` o en las listas de origen.
 
 ## Curado a mano
 
-`../rules.json` (78 reglas base + 4 añadidas en ABN-037 = 82) es mantenimiento manual. Reglas:
+`../rules.json` (78 reglas base + 4 de ABN-037 + 3 de ABN-038 = 85) es mantenimiento manual. Reglas:
 
 - `urlFilter` **siempre** anclado a host (`||host`) o ruta de host (`||host/ruta`). Nunca comodines
   sueltos (docs/LESSONS.md L-03).
@@ -36,6 +36,18 @@ van en `tools/build_filters.py` o en las listas de origen.
 Solo se bloquean `script`, `xmlhttprequest`, `sub_frame` e `image`: son detectores o muros servidos
 como recurso, no contenido del sitio. `btloader.com`, `pagefair.com` y `ad-shield.io` **ya venían
 cubiertos** por el ruleset generado, así que no se duplicaron.
+
+### Añadidos de ABN-038 (prueba en `cuevana3v.pro`, 2026-11-28)
+
+| id | Dominio | Qué es | Tipos |
+|---|---|---|---|
+| 310 | `premium-adblocker.online` | **scareware**: popup "tu bloqueador premium" que se abre al pulsar play | incluye `main_frame` |
+| 311 | `dingerepilobe.com` | red de anuncios del reproductor (script que inyecta popunders) | sin `main_frame` |
+| 312 | `wokefloorer.com` | ídem | sin `main_frame` |
+
+Los ids 311 y 312 son **dominios rotativos**: si mañana cambian, habrá que actualizarlos (por eso el
+análisis de `cuevana3v.pro` está en [docs/VERIFICATION.md](../../../docs/VERIFICATION.md) con la lista
+de hosts observados). El 310 sí merece `main_frame`: cerrar la pestaña de scareware es el objetivo.
 
 ## Verificación
 

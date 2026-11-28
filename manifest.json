@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AdBlockNitro",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Navega sin anuncios. Bloqueador ligero y respetuoso con tu privacidad.",
   "minimum_chrome_version": "111",
   "permissions": [
