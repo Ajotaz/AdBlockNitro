@@ -24,7 +24,7 @@
         <img src="icons/icon128.png" alt="AdBlockNitro" class="logo-img">
         <div class="logo-text">
           <span class="app-name">AdBlockNitro</span>
-          <span class="app-version" id="app-version">v1.2.8</span>
+          <span class="app-version" id="app-version">v1.2.9</span>
         </div>
       </div>
       <button class="settings-btn" id="settings-btn" title="Ajustes">
@@ -135,6 +135,47 @@
         Activado: si el vídeo se queda cargando para siempre por un corte de red, se recupera solo en
         el mismo minuto. No sube la velocidad de tu conexión ni cambia la calidad del vídeo.
       </p>
+    </div>
+
+
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-title">Liberar buffer ya visto</span>
+          <span class="toggle-desc">Recorta lo reproducido para ahorrar memoria</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="trim-toggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc" id="trim-desc" style="margin-top:10px;">
+        Apagado por defecto. Rebobinar por debajo del margen vuelve a descargar esos segundos.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-title">Precargar vídeo</span>
+          <span class="toggle-desc">Guarda minutos por delante en la caché</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="prefetch-toggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc" id="prefetch-desc" style="margin-top:10px;">
+        Apagado por defecto. Consume datos antes de que los necesites y solo se activa con buena conexión.
+      </p>
+      <label class="select-row" for="prefetch-minutes">
+        <span>Minutos por delante</span>
+        <select id="prefetch-minutes">
+          <option value="5">5 min</option>
+          <option value="10" selected>10 min</option>
+          <option value="20">20 min</option>
+        </select>
+      </label>
     </div>
 
     <div class="card">
@@ -281,7 +322,7 @@
     </div>
 
     <footer class="popup-footer">
-      <p>AdBlockNitro v<span id="footer-version">1.2.8</span> | Navega sin anuncios. A velocidad Nitro.</p>
+      <p>AdBlockNitro v<span id="footer-version">1.2.9</span> | Navega sin anuncios. A velocidad Nitro.</p>
     </footer>
   </div>
   <script src="popup.js"></script>

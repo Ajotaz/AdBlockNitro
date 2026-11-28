@@ -9,6 +9,35 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.9] — 2026-11-28
+
+Dos funciones opcionales de memoria para el reproductor. Las dos apagadas por defecto.
+
+### Añadido
+- **Liberar buffer ya visto** (ABN-049): recorta con `SourceBuffer.remove(0, currentTime - margen)` el
+  vídeo ya reproducido, conservando los últimos 60 s. Gancho en `MediaSource.prototype.addSourceBuffer`
+  instalado en `document_start`. Medido: el back buffer se queda en 43-58 s mientras la reproducción
+  avanza, sin interrupciones. **No amplía el buffer por delante** (JW tiene tope de política, no de
+  memoria): sirve para RAM, que en sesiones largas puede llegar a cientos de MB.
+- **Precargar vídeo** (ABN-048): guarda 5/10/20 min por delante en la **caché HTTP**, aprovechando que
+  los segmentos traen `max-age=31536000` y la playlist `#EXT-X-ALLOW-CACHE:YES`. Medido: 21 → 43
+  peticiones, y con la **red cortada** un segmento precargado se sirve con `status 200` y 1,75 MB desde
+  la caché.
+- Selector de minutos en el popup para la precarga.
+
+### Frenos de la precarga
+- Solo sin `saveData` y sin `2g`/`slow-2g`.
+- Solo con **≥ 45 s de colchón** por delante y sin que el reproductor esté bufferizando.
+- Tope de 220 MB por sesión; se cancela al navegar o al perder la red.
+
+### Corregido
+- El interruptor de «recuperación del reproductor» gobernaba también la precarga y el recorte: ahora
+  cada función tiene el suyo y son independientes.
+- El freno original exigía `downlink ≥ 3` Mbps; la máquina reporta **1,5 Mbps** mientras reproduce un
+  vídeo de 1,34 Mbps sin cortes, así que la precarga **nunca se ejecutaba**. Ahora se usa el colchón.
+
+---
+
 ## [1.2.8] — 2026-11-28
 
 Corregido el panel de la 1.2.7.

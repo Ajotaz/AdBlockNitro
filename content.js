@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.8                                          ║
+ * ║  AdBlockNitro v1.2.9                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -140,6 +140,9 @@
         blockConsent: false,
         stealth: true,
         playerRecovery: true,
+        trimBackBuffer: false,
+        trimSeconds: 60,
+        prefetchMinutes: 0,
         active: false,
         ready: false,
     };
@@ -584,6 +587,9 @@
         const root = document.documentElement;
         if (!root) return;
         root.setAttribute('data-abn-player', state.playerRecovery ? 'on' : 'off');
+        // ABN-048/049: valores numéricos en el atributo; 'off' o '0' desactivan.
+        root.setAttribute('data-abn-trim', state.trimBackBuffer ? String(state.trimSeconds || 60) : 'off');
+        root.setAttribute('data-abn-prefetch', state.prefetchMinutes > 0 ? String(state.prefetchMinutes) : 'off');
     }
 
     function applyConsentPreference() {
@@ -672,6 +678,9 @@
             state.blockConsent = response.blockConsentBanners === true;
             state.stealth = response.stealthMode !== false;
             state.playerRecovery = response.playerRecovery !== false;
+            state.trimBackBuffer = response.trimBackBuffer === true;
+            state.trimSeconds = response.trimSeconds || 60;
+            state.prefetchMinutes = response.prefetchMinutes || 0;
             state.ready = true;
         }
     }
@@ -699,6 +708,12 @@
                     state.siteMode = message.siteMode || 'default';
                     updateBlockingState();
                 }
+                break;
+            case 'bufferChanged':
+                state.trimBackBuffer = message.trimBackBuffer === true;
+                state.trimSeconds = message.trimSeconds || 60;
+                state.prefetchMinutes = message.prefetchMinutes || 0;
+                applyPlayerState();
                 break;
             case 'playerChanged':
                 state.playerRecovery = message.playerRecovery !== false;
@@ -737,7 +752,7 @@
             }
         }, { once: true });
 
-        log('v1.2.8 inicializado');
+        log('v1.2.9 inicializado');
     }
 
     init();

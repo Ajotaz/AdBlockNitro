@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.8                                          ║
+ * ║  AdBlockNitro v1.2.9                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -42,7 +42,8 @@ const MAX_TRACKED_HOSTS = 500;
 
 const STORAGE_KEYS = [
     'enabled', 'mode', 'siteSettings', 'whitelist', 'blacklist',
-    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'playerRecovery', 'stats', 'hosts',
+    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'playerRecovery',
+    'trimBackBuffer', 'trimSeconds', 'prefetchMinutes', 'stats', 'hosts',
 ];
 
 const DEFAULT_STATE = {
@@ -60,6 +61,13 @@ const DEFAULT_STATE = {
     // ABN-047: recuperación del reproductor (pausar al perder red, reanudar al volver, revivir el
     // `error` de JW). Activa por defecto porque solo actúa cuando el reproductor ya está roto.
     playerRecovery: true,
+    // ABN-049: liberar el buffer ya visto. Apagado por defecto: rebobinar por debajo del margen
+    // obliga a re-descargar (aquí es barato por la caché, en otras webs no).
+    trimBackBuffer: false,
+    trimSeconds: 60,
+    // ABN-048: precargar N minutos a la caché HTTP. Apagado por defecto: consume datos y puede
+    // competir por el ancho de banda con la reproducción.
+    prefetchMinutes: 0,
 };
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -78,6 +86,9 @@ async function getState() {
         blockConsentBanners: stored.blockConsentBanners === true,
         strictMode: stored.strictMode === true,
         playerRecovery: stored.playerRecovery !== false,
+        trimBackBuffer: stored.trimBackBuffer === true,
+        trimSeconds: [30, 60, 120].indexOf(Number(stored.trimSeconds)) !== -1 ? Number(stored.trimSeconds) : 60,
+        prefetchMinutes: [0, 5, 10, 20].indexOf(Number(stored.prefetchMinutes)) !== -1 ? Number(stored.prefetchMinutes) : 0,
         stealthMode: stored.stealthMode !== false,
     };
 }
@@ -570,6 +581,24 @@ const HANDLERS = {
         return { playerRecovery: state.playerRecovery };
     },
 
+    async getBufferSettings() {
+        const state = await getState();
+        return {
+            trimBackBuffer: state.trimBackBuffer,
+            trimSeconds: state.trimSeconds,
+            prefetchMinutes: state.prefetchMinutes,
+        };
+    },
+
+    async setBufferSettings(message) {
+        const trimBackBuffer = message.trimBackBuffer === true;
+        const trimSeconds = [30, 60, 120].indexOf(Number(message.trimSeconds)) !== -1 ? Number(message.trimSeconds) : 60;
+        const prefetchMinutes = [0, 5, 10, 20].indexOf(Number(message.prefetchMinutes)) !== -1 ? Number(message.prefetchMinutes) : 0;
+        await chrome.storage.local.set({ trimBackBuffer, trimSeconds, prefetchMinutes });
+        notifyAllTabs({ action: 'bufferChanged', trimBackBuffer, trimSeconds, prefetchMinutes });
+        return { success: true, trimBackBuffer, trimSeconds, prefetchMinutes };
+    },
+
     async setPlayerRecovery(message) {
         const playerRecovery = message.playerRecovery !== false;
         await chrome.storage.local.set({ playerRecovery });
@@ -617,6 +646,9 @@ const HANDLERS = {
             stealthMode: state.stealthMode,
             strictMode: state.strictMode,
             playerRecovery: state.playerRecovery,
+            trimBackBuffer: state.trimBackBuffer,
+            trimSeconds: state.trimSeconds,
+            prefetchMinutes: state.prefetchMinutes,
         };
     },
 

@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.8                                          ║
+ * ║  AdBlockNitro v1.2.9                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -32,6 +32,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     strictDesc: el('strict-desc'),
     playerToggle: el('player-toggle'),
     playerDesc: el('player-desc'),
+    trimToggle: el('trim-toggle'),
+    trimDesc: el('trim-desc'),
+    prefetchToggle: el('prefetch-toggle'),
+    prefetchDesc: el('prefetch-desc'),
+    prefetchMinutes: el('prefetch-minutes'),
         stealthDesc: el('stealth-desc'),
         statusText: el('status-text'),
         statusDot: document.querySelector('.status-dot'),
@@ -122,7 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ── Carga de estado ─────────────────────────────────────────────────────
 
     async function loadState() {
-        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, strictResponse, playerResponse] = await Promise.all([
+        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, strictResponse, playerResponse, bufferResponse] = await Promise.all([
             send({ action: 'getEnabled' }),
             send({ action: 'getBlocklistMode' }),
             send({ action: 'getMode' }),
@@ -130,6 +135,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             send({ action: 'getStealthMode' }),
         send({ action: 'getStrictMode' }),
         send({ action: 'getPlayerRecovery' }),
+        send({ action: 'getBufferSettings' }),
         ]);
 
         nodes.toggle.checked = enabledResponse.enabled !== false;
@@ -157,6 +163,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const playerRecovery = !playerResponse || playerResponse.playerRecovery !== false;
         nodes.playerToggle.checked = playerRecovery;
         updatePlayerDesc(playerRecovery);
+
+        const buffer = bufferResponse || {};
+        nodes.trimToggle.checked = buffer.trimBackBuffer === true;
+        updateTrimDesc(buffer.trimBackBuffer === true);
+        const minutos = Number(buffer.prefetchMinutes) || 0;
+        nodes.prefetchToggle.checked = minutos > 0;
+        nodes.prefetchMinutes.value = String(minutos > 0 ? minutos : 10);
+        updatePrefetchDesc(minutos);
     }
 
     function updateBlocklistDesc() {
@@ -173,7 +187,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         nodes.consentDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
     }
 
-    function updatePlayerDesc(active) {
+    function updateTrimDesc(active) {
+    nodes.trimDesc.textContent = active
+        ? 'Activado: se libera el vídeo ya reproducido (los últimos 60 s se conservan). Rebobinar más atrás vuelve a descargar. No amplía el buffer por delante.'
+        : 'Apagado por defecto. Rebobinar por debajo del margen vuelve a descargar esos segundos.';
+    nodes.trimDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
+}
+
+function updatePrefetchDesc(minutos) {
+    nodes.prefetchDesc.textContent = minutos > 0
+        ? 'Activado: guarda ' + minutos + ' min por delante en la caché. Solo con buena conexión y sin ahorro de datos; se pausa si el reproductor necesita el ancho de banda.'
+        : 'Apagado por defecto. Consume datos antes de que los necesites y solo se activa con buena conexión.';
+    nodes.prefetchDesc.style.color = minutos > 0 ? 'var(--accent-text)' : 'var(--text-muted)';
+}
+
+function updatePlayerDesc(active) {
     nodes.playerDesc.textContent = active
         ? 'Activado: si el vídeo se queda cargando para siempre por un corte de red, se recupera solo en el mismo minuto. No sube la velocidad de tu conexión ni cambia la calidad del vídeo.'
         : 'Desactivado: si el reproductor falla por un corte de red, se quedará en error hasta que recargues la página.';
@@ -372,7 +400,42 @@ function updateStealthDesc(active) {
         } catch (e) { /* noop */ }
     });
 
-    nodes.playerToggle.addEventListener('change', async () => {
+    async function guardarBuffer(cambios) {
+    const actual = {
+      trimBackBuffer: nodes.trimToggle.checked,
+      trimSeconds: 60,
+      prefetchMinutes: nodes.prefetchToggle.checked ? Number(nodes.prefetchMinutes.value) || 10 : 0,
+    };
+    const response = await send({ action: 'setBufferSettings', ...actual, ...cambios });
+    if (!response || !response.success) {
+      showToast('No se pudo guardar el ajuste de buffer');
+      return null;
+    }
+    updateTrimDesc(response.trimBackBuffer);
+    updatePrefetchDesc(response.prefetchMinutes);
+    return response;
+  }
+
+  nodes.trimToggle.addEventListener('change', async () => {
+    const response = await guardarBuffer({ trimBackBuffer: nodes.trimToggle.checked });
+    if (!response) nodes.trimToggle.checked = !nodes.trimToggle.checked;
+    else showToast(response.trimBackBuffer ? 'Liberando buffer ya visto' : 'Liberar buffer desactivado');
+  });
+
+  nodes.prefetchToggle.addEventListener('change', async () => {
+    const response = await guardarBuffer({});
+    if (!response) nodes.prefetchToggle.checked = !nodes.prefetchToggle.checked;
+    else showToast(response.prefetchMinutes > 0 ? 'Precarga activada · recargando' : 'Precarga desactivada');
+    if (response) setTimeout(() => chrome.tabs.reload(), 600);
+  });
+
+  nodes.prefetchMinutes.addEventListener('change', async () => {
+    if (!nodes.prefetchToggle.checked) return;
+    await guardarBuffer({});
+    setTimeout(() => chrome.tabs.reload(), 600);
+  });
+
+  nodes.playerToggle.addEventListener('change', async () => {
     const playerRecovery = nodes.playerToggle.checked;
     const response = await send({ action: 'setPlayerRecovery', playerRecovery });
     if (!response || !response.success) {

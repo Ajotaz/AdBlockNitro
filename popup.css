@@ -1,5 +1,5 @@
 /* ╔═══════════════════════════════════════════════════════════════╗
-   ║  AdBlockNitro v1.2.8                                          ║
+   ║  AdBlockNitro v1.2.9                                          ║
    ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
    ║  Contact: contact@ajotaz.com                                  ║
    ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
@@ -7,7 +7,7 @@
    ║  See LICENSE for full terms.                                  ║
    ╚═══════════════════════════════════════════════════════════════╝ */
 
-/* === AdBlockNitro v1.2.8 — Popup Styles === */
+/* === AdBlockNitro v1.2.9 — Popup Styles === */
 
 :root {
   --bg-body: #050a14;
@@ -294,6 +294,35 @@ input:checked + .toggle-slider:before {
   font-size: 0.78rem;
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+
+/* === Select (precarga de vídeo) === */
+.select-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.select-row select {
+  background: var(--bg-pill);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.select-row select:hover,
+.select-row select:focus {
+  border-color: var(--border-hover);
+  outline: none;
 }
 
 /* === Site Card === */
