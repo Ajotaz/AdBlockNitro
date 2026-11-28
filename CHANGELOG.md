@@ -9,6 +9,22 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.8] — 2026-11-28
+
+Corregido el panel de la 1.2.7.
+
+### Corregido
+- Las tarjetas de **modo estricto** y **recuperación del reproductor** quedaban **dentro de un
+  `.toggle-row`**: se pintaban en dos columnas, desbordaban el ancho del panel y la primera se comía
+  el cierre de la tarjeta anterior. Ahora cada una es su propia `.card` dentro de `.popup-container`.
+- Se eliminaron la etiqueta `<div class="toggle-row">` y el `</p></div>` huérfanos que quedaron al
+  insertar los bloques.
+
+Comprobado en Chrome: las tres tarjetas (sigilo, estricto, reproductor) miden 340 px, empiezan en
+x=20 y su padre es `.popup-container`; el panel está equilibrado (40 `<div>` / 40 `</div>`).
+
+---
+
 ## [1.2.7] — 2026-11-28
 
 Recuperación del reproductor: un corte de red ya no deja el vídeo muerto para siempre.
