@@ -9,6 +9,29 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.12] — 2026-11-28
+
+Funciones de vídeo en cualquier reproductor, con guarda para los protegidos.
+
+### Añadido
+- **Guarda de DRM**: si el `<video>` tiene `mediaKeys` (Widevine/PlayReady/FairPlay), la extensión **no
+  recarga el medio**. Recargarlo destruiría el `MediaSource` y la sesión de licencias: se cambiaría un
+  fallo por otro. Ante cualquier duda, se asume protegido.
+- **Pausa y reanudación genéricas** para todos los `<video>`, protegidos incluidos: pausar no rompe
+  licencias y conserva el colchón de vídeo.
+
+### Medido
+- **YouTube**, sin código específico: el watchdog y el gancho de `MediaSource` ya se enganchaban solos.
+  Corte de red de 4 s ⇒ `paused` en 16,4 s con 31,7 s de colchón; al volver, `playing` en 21,4 s.
+- **Guarda de DRM** con caso simulado (`tests/player/drm-guard.html`): **0 llamadas a `load()`** en el
+  vídeo con `mediaKeys` y 1 en el libre.
+
+### Fuera de alcance, a propósito
+Netflix, Amazon Prime Video y Yandex de pago: dependen de DRM y sus términos prohíben manipular el
+reproductor. No se añade soporte ni se anuncia.
+
+---
+
 ## [1.2.11] — 2026-11-28
 
 Funciones de vídeo desactivables por sitio.
