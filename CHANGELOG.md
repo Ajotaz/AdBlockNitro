@@ -9,6 +9,28 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.4] — 2026-11-28
+
+Rescate de micro-cebos: el primer sitio real que nos bloqueaba con razón.
+
+### Corregido
+- **`shrinkme.click` detectaba el bloqueo** y sustituía el contenido por
+  "Please disable Adblock to proceed to the destination page." El sitio inyecta un `div` de
+  **5×5 px**, vacío, en `position:absolute`, con las clases `ad-banner` y `ad-box`, y un segundo
+  después comprueba si sigue visible (`:visible`, `:hidden`, `.height()` de jQuery). Como nuestra hoja
+  de estilos ocultaba `.ad-banner` y `.ad-box`, el cebo medía 0×0 y nos delataba.
+- Ahora los **micro-cebos se dejan visibles** (ABN-041): se detectan por nombre de clase, tamaño
+  declarado ≤ 12 px, estar vacíos y estar posicionados; se marcan con `data-abn-bait` y se fuerzan
+  visibles con estilo inline `!important` (que gana a la hoja de estilos, incluso a una del propio
+  sitio). Un cuadrado de 5 px no molesta a nadie y el sitio deja de vernos.
+
+### Verificado
+- Enlace real `https://shrinkme.click/F2X5`: con la extensión, cebo 5×5, cookie `ab=2` y **cero
+  alertas**; sin extensión y ocultando el cebo a tiempo, aparece el muro y `ab=1` (control positivo).
+- Nueva prueba `bait-micro.html` en el banco, con su control negativo.
+
+---
+
 ## [1.2.3] — 2026-11-28
 
 Muros anti-adblock y coherencia del ocultado con el estado.

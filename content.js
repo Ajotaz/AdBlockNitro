@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.3                                          ║
+ * ║  AdBlockNitro v1.2.4                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -219,6 +219,50 @@
         } catch (e) { /* noop */ }
     }
 
+    // ── Micro-cebos (ABN-041) ─────────────────────────────────────────────
+    // Un cebo anti-adblock típico es un div diminuto (5x5 px), vacío, posicionado en absoluto y
+    // con clase de anuncio (`ad-banner`, `ad-box`…), que el sitio mide para saber si lo ocultamos.
+    // Caso real: shrinkme.click crea `#ad-banner.ad-banner.ad-box` con height/width 5px y luego
+    // hace `$("#ad-banner").filter(":visible")`. Como nuestro CSS ocultaba `.ad-banner`, el cebo
+    // medía 0x0 y el sitio nos bloqueaba.
+    const MICRO_BAIT_MAX_PX = 12;
+    const AD_ISH_NAME = /(^|[-_])(ad|ads|adv|advert|adsense|adslot)([-_]|$)|ad-?banner|ad-?box|ad-?slot|ad-?container|adsbygoogle|banner-?ad/i;
+
+    /** ¿Es un cebo de detección diminuto? Se exige ser muy conservador: vacío, sin hijos y mínimo. */
+    function isMicroBait(el) {
+        if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+
+        const name = (el.id || '') + ' ' + String(el.className || '');
+        if (!AD_ISH_NAME.test(name)) return false;
+        if (el.children && el.children.length > 0) return false;
+        if ((el.textContent || '').trim().length > 0) return false;
+
+        const inline = el.style || {};
+        const height = parseInt(inline.height, 10);
+        const width = parseInt(inline.width, 10);
+        const tiny = (Number.isFinite(height) && height <= MICRO_BAIT_MAX_PX)
+            || (Number.isFinite(width) && width <= MICRO_BAIT_MAX_PX);
+        if (!tiny) return false;
+
+        const position = inline.position || getComputedStyle(el).position;
+        return position === 'absolute' || position === 'fixed';
+    }
+
+    /**
+     * Devuelve el cebo a la vida: se marca y se fuerza visible con estilo inline `!important`, que
+     * gana a la hoja de estilos `!important`. El cebo mide lo que el sitio espera, así que deja de
+     * considerarnos bloqueadores, y en pantalla sigue siendo un cuadrado de 5 px.
+     */
+    function rescueBait(el) {
+        if (el.getAttribute('data-abn-bait') === '1') return false;
+        el.setAttribute('data-abn-bait', '1');
+        el.style.setProperty('display', 'block', 'important');
+        el.style.setProperty('visibility', 'visible', 'important');
+        el.style.setProperty('opacity', '1', 'important');
+        log('micro-cebo rescatado:', el.id || el.className);
+        return true;
+    }
+
     function isRemovable(el) {
         try {
             return el.matches(REMOVABLE_SELECTORS);
@@ -243,6 +287,13 @@
             if (seenNodes.has(el)) continue;
             seenNodes.add(el);
             if (isProtected(el)) continue;
+
+            // Un micro-cebo no se oculta ni se elimina: se deja visible. Ocultarlo es justo lo que
+            // delata al bloqueador (ABN-041).
+            if (isMicroBait(el)) {
+                rescueBait(el);
+                continue;
+            }
 
             if (state.stealth && !isRemovable(el)) {
                 // El CSS ya lo oculta. No tocamos el DOM: así el sitio no puede vernos con
@@ -669,7 +720,7 @@
             }
         }, { once: true });
 
-        log('v1.2.3 inicializado');
+        log('v1.2.4 inicializado');
     }
 
     init();
