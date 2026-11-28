@@ -24,7 +24,7 @@
         <img src="icons/icon128.png" alt="AdBlockNitro" class="logo-img">
         <div class="logo-text">
           <span class="app-name">AdBlockNitro</span>
-          <span class="app-version" id="app-version">v1.2.5</span>
+          <span class="app-version" id="app-version">v1.2.6</span>
         </div>
       </div>
       <button class="settings-btn" id="settings-btn" title="Ajustes">
@@ -99,6 +99,23 @@
       </div>
       <p class="mode-desc" id="stealth-desc" style="margin-top:10px;">
         Recomendado: evita que los sitios detecten el bloqueador observando su propio cebo.
+      </p>
+    </div>
+
+
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-title">Modo estricto</span>
+          <span class="toggle-desc">Bloquea gestores de consentimiento y fuentes de terceros</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="strict-toggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc" id="strict-desc" style="margin-top:10px;">
+        Desactivado: tu navegador sigue pidiendo esos recursos. Al activarlo se ahorran datos, pero el
+        aviso de cookies del sitio puede no aparecer y la tipografía puede cambiar.
       </p>
     </div>
 
@@ -246,7 +263,7 @@
     </div>
 
     <footer class="popup-footer">
-      <p>AdBlockNitro v<span id="footer-version">1.2.5</span> | Navega sin anuncios. A velocidad Nitro.</p>
+      <p>AdBlockNitro v<span id="footer-version">1.2.6</span> | Navega sin anuncios. A velocidad Nitro.</p>
     </footer>
   </div>
   <script src="popup.js"></script>

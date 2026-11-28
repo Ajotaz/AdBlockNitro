@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.5                                          ║
+ * ║  AdBlockNitro v1.2.6                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -28,6 +28,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         consentToggle: el('consent-toggle'),
         consentDesc: el('consent-desc'),
         stealthToggle: el('stealth-toggle'),
+    strictToggle: el('strict-toggle'),
+    strictDesc: el('strict-desc'),
         stealthDesc: el('stealth-desc'),
         statusText: el('status-text'),
         statusDot: document.querySelector('.status-dot'),
@@ -118,12 +120,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ── Carga de estado ─────────────────────────────────────────────────────
 
     async function loadState() {
-        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse] = await Promise.all([
+        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, strictResponse] = await Promise.all([
             send({ action: 'getEnabled' }),
             send({ action: 'getBlocklistMode' }),
             send({ action: 'getMode' }),
             send({ action: 'getConsentBlocking' }),
             send({ action: 'getStealthMode' }),
+        send({ action: 'getStrictMode' }),
         ]);
 
         nodes.toggle.checked = enabledResponse.enabled !== false;
@@ -143,6 +146,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const stealth = stealthResponse.stealthMode !== false;
         nodes.stealthToggle.checked = stealth;
         updateStealthDesc(stealth);
+
+        const strict = strictResponse && strictResponse.strictMode === true;
+        nodes.strictToggle.checked = strict;
+        updateStrictDesc(strict);
     }
 
     function updateBlocklistDesc() {
@@ -159,7 +166,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         nodes.consentDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
     }
 
-    function updateStealthDesc(active) {
+    function updateStrictDesc(active) {
+    nodes.strictDesc.textContent = active
+        ? 'Activado: se bloquean los gestores de consentimiento y las fuentes de terceros. Si un sitio se ve raro, desactívalo aquí.'
+        : 'Desactivado: tu navegador sigue pidiendo esos recursos. Al activarlo se ahorran datos, pero el aviso de cookies del sitio puede no aparecer y la tipografía puede cambiar.';
+    nodes.strictDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
+}
+
+function updateStealthDesc(active) {
         nodes.stealthDesc.textContent = active
             ? 'Activado: los anuncios se ocultan con CSS y se quedan en el DOM (más difícil de detectar).'
             : 'Desactivado: los anuncios se eliminan del DOM (más limpio, pero un sitio puede detectarlo).';
@@ -344,7 +358,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) { /* noop */ }
     });
 
-    nodes.stealthToggle.addEventListener('change', async () => {
+    nodes.strictToggle.addEventListener('change', async () => {
+    const strictMode = nodes.strictToggle.checked;
+    const response = await send({ action: 'setStrictMode', strictMode });
+    if (!response || !response.success) {
+      nodes.strictToggle.checked = !strictMode;
+      showToast('No se pudo cambiar el modo estricto');
+      return;
+    }
+    updateStrictDesc(strictMode);
+    showToast(strictMode ? 'Modo estricto activado · recargando' : 'Modo estricto desactivado · recargando');
+    setTimeout(() => chrome.tabs.reload(), 600);
+  });
+
+  nodes.stealthToggle.addEventListener('change', async () => {
         const stealthMode = nodes.stealthToggle.checked;
         updateStealthDesc(stealthMode);
         try {

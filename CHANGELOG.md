@@ -9,6 +9,31 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.6] — 2026-11-28
+
+Modo estricto opcional: gestores de consentimiento y fuentes de terceros.
+
+### Añadido
+- **Modo estricto** en el popup, **apagado por defecto**. Añade dos reglas dinámicas:
+  - bloqueo de **20 gestores de consentimiento** (privacy-center, Sourcepoint, OneTrust, Cookiebot,
+    Usercentrics, Didomi, Quantcast…);
+  - bloqueo de **fuentes servidas por terceros** (`resourceTypes: ['font']` + `domainType: thirdParty`).
+- El texto del interruptor explica el coste: sin aviso de cookies y con tipografía distinta.
+
+### Medido (elmundo.es)
+| Modo | Datos | Bloqueos | Fuentes | Banner |
+|---|---|---|---|---|
+| por defecto | 3,32 MB | 13 | 12 | presente |
+| estricto | **2,61 MB** | **38** | 0 | ausente |
+
+Ahorro extra del **21 %**; frente a navegar sin extensión, 4,60x más rápida.
+
+### Corregido
+- El interruptor se guardaba pero no instalaba reglas: `STORAGE_KEYS` no incluía `strictMode`, así que
+  el estado leía `false` siempre. Lo detectó la medición (el modo estricto ahorraba 0,02 MB).
+
+---
+
 ## [1.2.5] — 2026-11-28
 
 Cobertura: el techo de 30 000 reglas era nuestro, no de Chrome.

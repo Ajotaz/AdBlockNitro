@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.5                                          ║
+ * ║  AdBlockNitro v1.2.6                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -42,7 +42,7 @@ const MAX_TRACKED_HOSTS = 500;
 
 const STORAGE_KEYS = [
     'enabled', 'mode', 'siteSettings', 'whitelist', 'blacklist',
-    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'stats', 'hosts',
+    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'stats', 'hosts',
 ];
 
 const DEFAULT_STATE = {
@@ -54,6 +54,9 @@ const DEFAULT_STATE = {
     blocklistMode: false,
     blockConsentBanners: false,
     stealthMode: true,
+    // Modo estricto: bloquea gestores de consentimiento y fuentes de terceros. Apagado por defecto
+    // porque cambia el aspecto del sitio y puede hacer desaparecer su aviso de cookies (ver ADR-014).
+    strictMode: false,
 };
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -70,6 +73,7 @@ async function getState() {
         blacklist: Array.isArray(stored.blacklist) ? stored.blacklist : [],
         blocklistMode: stored.blocklistMode === true,
         blockConsentBanners: stored.blockConsentBanners === true,
+        strictMode: stored.strictMode === true,
         stealthMode: stored.stealthMode !== false,
     };
 }
@@ -208,6 +212,43 @@ async function buildScopedBlockRules(state) {
     return { rules, domains: domains.length };
 }
 
+// Gestores de consentimiento (CMP). Bloquearlos evita la petición, pero también puede dejar al sitio
+// sin su aviso de cookies: es la razón de que el modo estricto sea opcional.
+const CONSENT_MANAGER_DOMAINS = [
+    'privacy-center.org', 'privacy-mgmt.com', 'sourcepoint.com', 'sp-prod.net', 'sddan.com',
+    'consensu.org', 'onetrust.com', 'cookielaw.org', 'cookiebot.com', 'cookiebot.eu',
+    'usercentrics.eu', 'usercentrics.com', 'iubenda.com', 'didomi.io', 'consentmanager.net',
+    'quantcast.com', 'trustarc.com', 'termly.io', 'osano.com', 'cookiefirst.com',
+];
+
+let strictRuleId = 9000;
+
+/** Reglas dinámicas del modo estricto: CMP + fuentes de terceros. */
+function buildStrictRules() {
+    strictRuleId = 9000;
+    return [
+        {
+            id: strictRuleId++,
+            priority: 2,
+            action: { type: 'block' },
+            condition: {
+                requestDomains: CONSENT_MANAGER_DOMAINS,
+                resourceTypes: ['script', 'xmlhttprequest', 'sub_frame', 'ping', 'image'],
+            },
+        },
+        {
+            id: strictRuleId++,
+            priority: 1,
+            action: { type: 'block' },
+            condition: {
+                // Fuentes servidas por terceros: casi siempre son tipografías de Google o de un CDN.
+                resourceTypes: ['font'],
+                domainType: 'thirdParty',
+            },
+        },
+    ];
+}
+
 async function replaceDynamicRules(rules) {
     try {
         const existing = await chrome.declarativeNetRequest.getDynamicRules();
@@ -239,15 +280,17 @@ async function syncRules(state) {
         return;
     }
 
+    const strict = state.strictMode ? buildStrictRules() : [];
+
     if (!state.blocklistMode) {
         await setStaticRulesetEnabled(true);
-        await replaceDynamicRules(buildAllowRules(state));
+        await replaceDynamicRules([...buildAllowRules(state), ...strict]);
         return;
     }
 
     await setStaticRulesetEnabled(false);
     const { rules } = await buildScopedBlockRules(state);
-    await replaceDynamicRules(rules);
+    await replaceDynamicRules([...rules, ...strict]);
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -518,6 +561,18 @@ const HANDLERS = {
         return { success: true, blockConsentBanners };
     },
 
+    async getStrictMode() {
+        const state = await getState();
+        return { strictMode: state.strictMode };
+    },
+
+    async setStrictMode(message) {
+        const strictMode = message.strictMode === true;
+        await chrome.storage.local.set({ strictMode });
+        await syncAll();
+        return { success: true, strictMode };
+    },
+
     async getStealthMode() {
         const state = await getState();
         return { stealthMode: state.stealthMode };
@@ -544,6 +599,7 @@ const HANDLERS = {
             blocklistMode: state.blocklistMode,
             blockConsentBanners: state.blockConsentBanners,
             stealthMode: state.stealthMode,
+            strictMode: state.strictMode,
         };
     },
 
