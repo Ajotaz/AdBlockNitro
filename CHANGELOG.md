@@ -9,6 +9,39 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.7] — 2026-11-28
+
+Recuperación del reproductor: un corte de red ya no deja el vídeo muerto para siempre.
+
+### Añadido
+- **`player.js`** (mundo MAIN): vigila los reproductores de JW Player y los `<video>` normales.
+  - **Prevención:** al perder la red pausa; al volver, reanuda en el mismo punto. No llega al `error`.
+  - **Recuperación:** si hay `error` o lleva más de 15 s en `buffering` sin avanzar, recarga el item
+    (`load(getPlaylistItem())`), espera a que el medio esté listo y vuelve a la posición guardada.
+  - Límite de 3 intentos por reproductor cada 5 minutos; no actúa sin red ni con `saveData`.
+- **Interruptor «Recuperación del reproductor»** en el popup, **activado por defecto** (solo actúa
+  cuando el reproductor ya está roto o sin red). La posición se guarda también en `sessionStorage`
+  para sobrevivir a una recarga.
+
+### Medido (JW Player 8 en cuevana, `Network.emulateNetworkConditions`)
+| Escenario | Antes | Ahora |
+|---|---|---|
+| 20 s sin red con el buffer agotado | `error` en 1200 s, **no vuelve nunca** | `playing` en **1204 s** a los ~8 s de volver la red |
+| 5 s sin red (dentro del buffer) | `playing` o `error` según el caso | `paused` y reanuda en el mismo punto |
+| Interruptor apagado | `error` persistente | `error` persistente (control negativo) |
+
+### Corregido durante el desarrollo
+- El `error` ocurría estando offline y la guarda `!navigator.onLine` lo descartaba para siempre: ahora
+  queda **pendiente** y se reintenta al volver la red.
+- Reanudaba en el minuto 0 porque la posición salía del último evento `time`: ahora se pregunta a
+  `getPosition()`.
+
+### Nota honesta
+No elimina los parones: ese reproductor sirve **una sola calidad de 720p a 1,34 Mbps**, así que por
+debajo de ese ancho de banda el parón es inevitable. Reduce el tiempo muerto y no pierde el punto.
+
+---
+
 ## [1.2.6] — 2026-11-28
 
 Modo estricto opcional: gestores de consentimiento y fuentes de terceros.

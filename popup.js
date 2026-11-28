@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.6                                          ║
+ * ║  AdBlockNitro v1.2.7                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -30,6 +30,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         stealthToggle: el('stealth-toggle'),
     strictToggle: el('strict-toggle'),
     strictDesc: el('strict-desc'),
+    playerToggle: el('player-toggle'),
+    playerDesc: el('player-desc'),
         stealthDesc: el('stealth-desc'),
         statusText: el('status-text'),
         statusDot: document.querySelector('.status-dot'),
@@ -120,13 +122,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ── Carga de estado ─────────────────────────────────────────────────────
 
     async function loadState() {
-        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, strictResponse] = await Promise.all([
+        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, strictResponse, playerResponse] = await Promise.all([
             send({ action: 'getEnabled' }),
             send({ action: 'getBlocklistMode' }),
             send({ action: 'getMode' }),
             send({ action: 'getConsentBlocking' }),
             send({ action: 'getStealthMode' }),
         send({ action: 'getStrictMode' }),
+        send({ action: 'getPlayerRecovery' }),
         ]);
 
         nodes.toggle.checked = enabledResponse.enabled !== false;
@@ -150,6 +153,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const strict = strictResponse && strictResponse.strictMode === true;
         nodes.strictToggle.checked = strict;
         updateStrictDesc(strict);
+
+        const playerRecovery = !playerResponse || playerResponse.playerRecovery !== false;
+        nodes.playerToggle.checked = playerRecovery;
+        updatePlayerDesc(playerRecovery);
     }
 
     function updateBlocklistDesc() {
@@ -166,7 +173,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         nodes.consentDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
     }
 
-    function updateStrictDesc(active) {
+    function updatePlayerDesc(active) {
+    nodes.playerDesc.textContent = active
+        ? 'Activado: si el vídeo se queda cargando para siempre por un corte de red, se recupera solo en el mismo minuto. No sube la velocidad de tu conexión ni cambia la calidad del vídeo.'
+        : 'Desactivado: si el reproductor falla por un corte de red, se quedará en error hasta que recargues la página.';
+    nodes.playerDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
+}
+
+function updateStrictDesc(active) {
     nodes.strictDesc.textContent = active
         ? 'Activado: se bloquean los gestores de consentimiento y las fuentes de terceros. Si un sitio se ve raro, desactívalo aquí.'
         : 'Desactivado: tu navegador sigue pidiendo esos recursos. Al activarlo se ahorran datos, pero el aviso de cookies del sitio puede no aparecer y la tipografía puede cambiar.';
@@ -358,7 +372,19 @@ function updateStealthDesc(active) {
         } catch (e) { /* noop */ }
     });
 
-    nodes.strictToggle.addEventListener('change', async () => {
+    nodes.playerToggle.addEventListener('change', async () => {
+    const playerRecovery = nodes.playerToggle.checked;
+    const response = await send({ action: 'setPlayerRecovery', playerRecovery });
+    if (!response || !response.success) {
+      nodes.playerToggle.checked = !playerRecovery;
+      showToast('No se pudo cambiar la recuperación del reproductor');
+      return;
+    }
+    updatePlayerDesc(playerRecovery);
+    showToast(playerRecovery ? 'Recuperación activada' : 'Recuperación desactivada');
+  });
+
+  nodes.strictToggle.addEventListener('change', async () => {
     const strictMode = nodes.strictToggle.checked;
     const response = await send({ action: 'setStrictMode', strictMode });
     if (!response || !response.success) {

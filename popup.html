@@ -24,7 +24,7 @@
         <img src="icons/icon128.png" alt="AdBlockNitro" class="logo-img">
         <div class="logo-text">
           <span class="app-name">AdBlockNitro</span>
-          <span class="app-version" id="app-version">v1.2.6</span>
+          <span class="app-version" id="app-version">v1.2.7</span>
         </div>
       </div>
       <button class="settings-btn" id="settings-btn" title="Ajustes">
@@ -116,6 +116,23 @@
       <p class="mode-desc" id="strict-desc" style="margin-top:10px;">
         Desactivado: tu navegador sigue pidiendo esos recursos. Al activarlo se ahorran datos, pero el
         aviso de cookies del sitio puede no aparecer y la tipografía puede cambiar.
+      </p>
+    </div>
+
+
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-title">Recuperación del reproductor</span>
+          <span class="toggle-desc">Pausa si se va la red y reanuda donde estabas</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="player-toggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc" id="player-desc" style="margin-top:10px;">
+        Activado: si el vídeo se queda cargando para siempre por un corte de red, se recupera solo en
+        el mismo minuto. No sube la velocidad de tu conexión ni cambia la calidad del vídeo.
       </p>
     </div>
 
@@ -263,7 +280,7 @@
     </div>
 
     <footer class="popup-footer">
-      <p>AdBlockNitro v<span id="footer-version">1.2.6</span> | Navega sin anuncios. A velocidad Nitro.</p>
+      <p>AdBlockNitro v<span id="footer-version">1.2.7</span> | Navega sin anuncios. A velocidad Nitro.</p>
     </footer>
   </div>
   <script src="popup.js"></script>

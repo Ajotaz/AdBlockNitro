@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.6                                          ║
+ * ║  AdBlockNitro v1.2.7                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -139,6 +139,7 @@
         blocklistMode: false,
         blockConsent: false,
         stealth: true,
+        playerRecovery: true,
         active: false,
         ready: false,
     };
@@ -575,6 +576,16 @@
         }
     }
 
+    /**
+     * Publica el estado de la recuperación del reproductor (ABN-047). `player.js` corre en el mundo
+     * MAIN y no puede leer `chrome.storage`, así que recibe el interruptor por atributo (L-26).
+     */
+    function applyPlayerState() {
+        const root = document.documentElement;
+        if (!root) return;
+        root.setAttribute('data-abn-player', state.playerRecovery ? 'on' : 'off');
+    }
+
     function applyConsentPreference() {
         const root = document.documentElement;
         if (!root) return;
@@ -625,6 +636,7 @@
 
     function updateBlockingState() {
         applyConsentPreference();
+        applyPlayerState();
         if (shouldBlock()) activateBlocking();
         else deactivateBlocking();
         applyHidingState();
@@ -659,6 +671,7 @@
             state.blocklistMode = response.blocklistMode === true;
             state.blockConsent = response.blockConsentBanners === true;
             state.stealth = response.stealthMode !== false;
+            state.playerRecovery = response.playerRecovery !== false;
             state.ready = true;
         }
     }
@@ -686,6 +699,10 @@
                     state.siteMode = message.siteMode || 'default';
                     updateBlockingState();
                 }
+                break;
+            case 'playerChanged':
+                state.playerRecovery = message.playerRecovery !== false;
+                applyPlayerState();
                 break;
             case 'stealthChanged':
                 state.stealth = message.stealthMode !== false;
@@ -720,7 +737,7 @@
             }
         }, { once: true });
 
-        log('v1.2.6 inicializado');
+        log('v1.2.7 inicializado');
     }
 
     init();

@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.6                                          ║
+ * ║  AdBlockNitro v1.2.7                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -42,7 +42,7 @@ const MAX_TRACKED_HOSTS = 500;
 
 const STORAGE_KEYS = [
     'enabled', 'mode', 'siteSettings', 'whitelist', 'blacklist',
-    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'stats', 'hosts',
+    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'playerRecovery', 'stats', 'hosts',
 ];
 
 const DEFAULT_STATE = {
@@ -57,6 +57,9 @@ const DEFAULT_STATE = {
     // Modo estricto: bloquea gestores de consentimiento y fuentes de terceros. Apagado por defecto
     // porque cambia el aspecto del sitio y puede hacer desaparecer su aviso de cookies (ver ADR-014).
     strictMode: false,
+    // ABN-047: recuperación del reproductor (pausar al perder red, reanudar al volver, revivir el
+    // `error` de JW). Activa por defecto porque solo actúa cuando el reproductor ya está roto.
+    playerRecovery: true,
 };
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -74,6 +77,7 @@ async function getState() {
         blocklistMode: stored.blocklistMode === true,
         blockConsentBanners: stored.blockConsentBanners === true,
         strictMode: stored.strictMode === true,
+        playerRecovery: stored.playerRecovery !== false,
         stealthMode: stored.stealthMode !== false,
     };
 }
@@ -314,7 +318,7 @@ async function syncMainScript(state) {
 
     const config = {
         id: MAIN_SCRIPT_ID,
-        js: ['injected.js', 'snippets.js'],
+        js: ['injected.js', 'snippets.js', 'player.js'],
         matches: ['http://*/*', 'https://*/*'],
         runAt: 'document_start',
         allFrames: true,
@@ -561,6 +565,18 @@ const HANDLERS = {
         return { success: true, blockConsentBanners };
     },
 
+    async getPlayerRecovery() {
+        const state = await getState();
+        return { playerRecovery: state.playerRecovery };
+    },
+
+    async setPlayerRecovery(message) {
+        const playerRecovery = message.playerRecovery !== false;
+        await chrome.storage.local.set({ playerRecovery });
+        notifyAllTabs({ action: 'playerChanged', playerRecovery });
+        return { success: true, playerRecovery };
+    },
+
     async getStrictMode() {
         const state = await getState();
         return { strictMode: state.strictMode };
@@ -600,6 +616,7 @@ const HANDLERS = {
             blockConsentBanners: state.blockConsentBanners,
             stealthMode: state.stealthMode,
             strictMode: state.strictMode,
+            playerRecovery: state.playerRecovery,
         };
     },
 
