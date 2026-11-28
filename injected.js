@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.0                                          ║
+ * ║  AdBlockNitro v1.2.1                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -33,17 +33,25 @@
     function noopPromiseArr() { return Promise.resolve([]); }
     function noopPromiseObject() { return Promise.resolve({ id: 'blocked', version: 'blocked' }); }
 
-    /** Asigna un global sin romper si es de solo lectura. */
+    /**
+     * Asigna un global de forma NO enumerable.
+     *
+     * Importancia crítica (verificado en cuevana3v.pro): si las propiedades son enumerables, un
+     * sitio puede hacer `Object.keys(window).filter(k => /adblock/i.test(k))` y detectarnos sin
+     * comprobar nada más. Con `enumerable: false`, `window.canRunAds` se sigue leyendo igual pero
+     * no aparece al enumerar.
+     */
     function setGlobal(name, value) {
         try {
-            window[name] = value;
+            Object.defineProperty(window, name, {
+                value: value,
+                configurable: true,
+                writable: true,
+                enumerable: false,
+            });
         } catch (e) {
             try {
-                Object.defineProperty(window, name, {
-                    value: value,
-                    configurable: true,
-                    writable: true,
-                });
+                window[name] = value;
             } catch (e2) { /* página hostil: se ignora */ }
         }
     }

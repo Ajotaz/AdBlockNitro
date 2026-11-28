@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.0                                          ║
+ * ║  AdBlockNitro v1.2.1                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║

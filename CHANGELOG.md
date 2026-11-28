@@ -28,18 +28,3 @@ Muros anti-adblock y coherencia del ocultado con el estado.
 
 ---
 
-## [1.2.2] — 2026-11-28
-
-Cobertura medida sobre un sitio real.
-
-### Añadido
-- 3 dominios de rastreo cosechados en `cuevana3v.pro` (`reichelcormier.bid`, `godsave.lgbt`,
-  `bashirian.biz`), solo para `script`/`xhr`/`image`/`ping`.
-
-### Documentado
-- El ruleset curado se mantiene con un proceso reproducible de **cosecha → revisión → curación**:
-  `tools/harvest-ad-domains.js` + `tools/annotate_coverage.py`. Descartado añadir la lista de hosts
-  de StevenBlack: no cubría ninguno de los dominios rotativos observados.
-
----
-
