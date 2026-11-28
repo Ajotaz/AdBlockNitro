@@ -1,0 +1,12 @@
+# Generado por Chrome al cargar la extension descomprimida
+_metadata/
+
+# Paquetes y artefactos
+*.zip
+*.crx
+*.pem
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
