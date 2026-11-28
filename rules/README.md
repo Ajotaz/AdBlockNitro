@@ -81,3 +81,21 @@ python tools/annotate_coverage.py tools/.cache/harvest.json
 # 4 · Validar y reconstruir
 python docs/tools/check_rules.py
 ```
+
+### Añadidos de ABN-044 (medición del 2026-11-28)
+
+| id | Dominio | Qué es | Tipos |
+|---|---|---|---|
+| 330 | `adtcdn.unidadeditorial.es` | CDN publicitaria del grupo Unidad Editorial (elmundo, marca) | sin `main_frame` |
+| 331 | `adtcdn2.unidadeditorial.es` | ídem | sin `main_frame` |
+| 332 | `sdk.mrf.io` | SDK de monetización/engagement de Marfeel | script, xhr |
+| 333 | `imasdk.googleapis.com` | SDK de anuncios de vídeo de Google (IMA) | script, sub_frame, xhr |
+
+Medido en la portada de elmundo.es: 0,66 MB (adtcdn), 0,10 MB (mrf) y 0,15 MB (imasdk) de los 4,25 MB
+que seguían descargándose. Tras añadirlos, el ahorro por página pasó de 4,29 a **4,76 MB**.
+
+**Sobre 333:** EasyList bloquea `||imasdk.googleapis.com^` y añade excepciones por ruta
+(`ima3.js`, `bridge*.html`…) para los reproductores que lo necesitan. Nuestro conversor conservaba las
+excepciones pero perdía el bloqueo de dominio completo, así que el SDK cargaba. Las excepciones del
+ruleset generado tienen prioridad 200 frente a 1, así que los reproductores soportados siguen
+funcionando.

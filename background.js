@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.4                                          ║
+ * ║  AdBlockNitro v1.2.5                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -374,20 +374,29 @@ async function loadRuleHostMap() {
     if (ruleHostMap) return ruleHostMap;
 
     const map = new Map();
-    for (const rulesetPath of ['rules.json', 'rules/generated.json']) {
-        try {
-            const response = await fetch(chrome.runtime.getURL(rulesetPath));
-            const rules = await response.json();
-            for (const rule of rules) {
-                // Solo los bloqueos cuentan como "anuncio bloqueado"; las excepciones (allow)
-                // del ruleset generado también coinciden y falsearían el contador.
-                if (rule.action && rule.action.type !== 'block') continue;
-                const match = /^\|\|([a-z0-9.-]+)/i.exec((rule.condition && rule.condition.urlFilter) || '');
-                if (match) map.set(rule.id, match[1].toLowerCase());
-            }
-        } catch (error) {
-            console.warn('[AdBlockNitro] no se pudo mapear', rulesetPath, error);
+
+    // 1) Índice compacto id → host que genera tools/build_filters.py: 1,5 MB frente a los 8,3 MB del
+    //    ruleset completo. Con 60 000 reglas, parsear el ruleset entero al abrir el popup era caro.
+    try {
+        const response = await fetch(chrome.runtime.getURL('rules/host-map.json'));
+        const indice = await response.json();
+        for (const [id, host] of Object.entries(indice)) map.set(Number(id), host);
+    } catch (error) {
+        console.warn('[AdBlockNitro] sin índice de hosts, se usa el ruleset completo', error);
+    }
+
+    // 2) Solo los bloqueos de la lista curada (88 reglas): el índice generado no distingue allow/block,
+    //    pero las excepciones del generado llevan ids propios y aquí no se añaden.
+    try {
+        const response = await fetch(chrome.runtime.getURL('rules.json'));
+        const rules = await response.json();
+        for (const rule of rules) {
+            if (rule.action && rule.action.type !== 'block') continue;
+            const match = /^\|\|([a-z0-9.-]+)/i.exec((rule.condition && rule.condition.urlFilter) || '');
+            if (match) map.set(rule.id, match[1].toLowerCase());
         }
+    } catch (error) {
+        console.warn('[AdBlockNitro] no se pudo mapear rules.json', error);
     }
 
     try {

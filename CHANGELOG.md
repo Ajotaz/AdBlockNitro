@@ -9,6 +9,43 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.5] — 2026-11-28
+
+Cobertura: el techo de 30 000 reglas era nuestro, no de Chrome.
+
+### Cambiado
+- **Presupuesto de reglas de 28 000 a 60 000.** `getAvailableStaticRuleCount()` devuelve 300 554 en
+  Chrome 158, así que el tope de 30 000 (que se creía de Chrome) nos estaba costando el **72 % de la
+  cobertura de las listas**. Ahora se usan 60 000 bloqueos + 1 364 excepciones, y el recorte baja de
+  73 333 a 41 320 reglas descartadas.
+- **El recorte ordena por consenso, no por longitud.** Antes se quedaban fuera los dominios con nombre
+  largo y muy citados: `imasdk.googleapis.com` estaba en el puesto 65 206 de 94 582 y
+  `googlesyndication.com` en el 67 566 (solo se bloqueaban por estar en la lista curada). Con el
+  ranking nuevo pasan al 18 y al 92.
+- **`generated.json` se escribe compacto** (8,3 MB con 60 000 reglas, frente a los 12 MB que ocuparía
+  con sangría) y se genera **`rules/host-map.json`** (1,5 MB) para que el service worker traduzca los
+  bloqueos a dominios sin parsear el ruleset completo.
+
+### Añadido (reglas curadas)
+- `adtcdn.unidadeditorial.es` y `adtcdn2.unidadeditorial.es`: CDN publicitaria del grupo Unidad
+  Editorial. Medido: 0,66 MB en la portada de elmundo.es.
+- `sdk.mrf.io`: SDK de monetización de Marfeel.
+- `imasdk.googleapis.com`: bloqueo base del SDK de anuncios de vídeo de Google. EasyList lo bloquea por
+  dominio completo y añade excepciones por ruta para los reproductores que lo necesitan; nuestro
+  conversor conservaba las excepciones y perdía el bloqueo.
+
+### Medido (3 cargas por modo, caché limpia)
+| Web | Datos antes | Datos ahora | Ahorro | Velocidad |
+|---|---|---|---|---|
+| 20minutos.es | 7,46 MB | **7,33 MB** | 0,67 MB | 1,66x |
+| marca.com | 3,71 MB | **2,72 MB** | 2,47 MB | 2,26x |
+| elmundo.es | 4,26 MB | **3,32 MB** | 4,76 MB | 4,29x |
+
+Mediana de ahorro: **2,47 MB por página** (antes 1,39). Mínimo de velocidad: **1,66x** (antes 1,52).
+Las tres webs se comprueban después: 203, 316 y 192 artículos en portada, sin errores.
+
+---
+
 ## [1.2.4] — 2026-11-28
 
 Rescate de micro-cebos: el primer sitio real que nos bloqueaba con razón.

@@ -42,10 +42,10 @@ y no relicenciar los datos de forma incompatible.
 
 | Concepto | Valor |
 |---|---|
-| Reglas `block` | 28000 (tope 28000) |
+| Reglas `block` | 60000 (tope 60000) |
 | Reglas `allow` (excepciones) | 1364 (tope 1500) |
 | Candidatos tras deduplicar | 102697 |
-| Descartados por el tope | 73320 |
+| Descartados por el tope | 41320 |
 | Duplicados entre listas | 13 |
 | Selectores cosméticos incluidos | 3000 |
 | Selectores cosméticos descartados | 15573 |
