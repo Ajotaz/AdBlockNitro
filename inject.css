@@ -1,5 +1,5 @@
 /* ╔═══════════════════════════════════════════════════════════════╗
-   ║  AdBlockNitro v1.1.0                                          ║
+   ║  AdBlockNitro v1.2.0                                          ║
    ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
    ║  Contact: contact@ajotaz.com                                  ║
    ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -66,6 +66,20 @@ iframe[src*="google_ads_iframe"],
 .ad_container,
 .google-ad,
 .google-ad-container
+{
+    display: none !important;
+}
+
+/* ── Rastreadores inline (píxeles de seguimiento) ──────────────────────
+   content.js no los elimina en modo sigilo: se ocultan aquí para que el
+   sitio no pueda detectar su desaparición. */
+[id*="__gtm"],
+img[src*="google-analytics.com"],
+img[src*="facebook.com/tr"],
+img[src*="scorecardresearch.com"],
+img[src*="quantserve.com"],
+img[src*="doubleclick.net"],
+img[src*="googlesyndication.com"]
 {
     display: none !important;
 }

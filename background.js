@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  AdBlockNitro v1.2.0                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -42,7 +42,7 @@ const MAX_TRACKED_HOSTS = 500;
 
 const STORAGE_KEYS = [
     'enabled', 'mode', 'siteSettings', 'whitelist', 'blacklist',
-    'blocklistMode', 'blockConsentBanners', 'stats', 'hosts',
+    'blocklistMode', 'blockConsentBanners', 'stealthMode', 'stats', 'hosts',
 ];
 
 const DEFAULT_STATE = {
@@ -53,6 +53,7 @@ const DEFAULT_STATE = {
     blacklist: [],
     blocklistMode: false,
     blockConsentBanners: false,
+    stealthMode: true,
 };
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -69,6 +70,7 @@ async function getState() {
         blacklist: Array.isArray(stored.blacklist) ? stored.blacklist : [],
         blocklistMode: stored.blocklistMode === true,
         blockConsentBanners: stored.blockConsentBanners === true,
+        stealthMode: stored.stealthMode !== false,
     };
 }
 
@@ -269,7 +271,7 @@ async function syncMainScript(state) {
 
     const config = {
         id: MAIN_SCRIPT_ID,
-        js: ['injected.js'],
+        js: ['injected.js', 'snippets.js'],
         matches: ['http://*/*', 'https://*/*'],
         runAt: 'document_start',
         allFrames: true,
@@ -507,6 +509,18 @@ const HANDLERS = {
         return { success: true, blockConsentBanners };
     },
 
+    async getStealthMode() {
+        const state = await getState();
+        return { stealthMode: state.stealthMode };
+    },
+
+    async setStealthMode(message) {
+        const stealthMode = message.stealthMode !== false;
+        await chrome.storage.local.set({ stealthMode });
+        notifyAllTabs({ action: 'stealthChanged', stealthMode });
+        return { success: true, stealthMode };
+    },
+
     async getCurrentSiteMode(message) {
         const state = await getState();
         const domain = normalizeDomain(message.domain);
@@ -520,6 +534,7 @@ const HANDLERS = {
             isBlacklisted: state.blacklist.some((entry) => domainMatches(domain, entry)),
             blocklistMode: state.blocklistMode,
             blockConsentBanners: state.blockConsentBanners,
+            stealthMode: state.stealthMode,
         };
     },
 

@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  AdBlockNitro v1.2.0                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -95,6 +95,27 @@
         'img[src*="quantserve.com"]', 'img[src*="doubleclick.net"]',
     ];
 
+    // Solo estos contenedores se eliminan del DOM. Son nodos de anuncio conocidos, no cebos:
+    // eliminarlos libera memoria y evita que vuelvan a cargar. Todo lo demás se oculta con CSS
+    // (inject.css + rules/cosmetic.css), porque eliminar nodos genéricos delata al bloqueador
+    // ante un MutationObserver del sitio (docs/ANTI-ADBLOCK.md §1.D y ABN-031).
+    const REMOVABLE_SELECTORS = [
+        '.adsbygoogle',
+        '.adsbygoogle-noablate',
+        'ins.adsbygoogle',
+        '#google_ads_frame',
+        '#google_ads_frame1',
+        '#google_ads_frame2',
+        '#aswift_0',
+        '#aswift_1',
+        '#aswift_2',
+        '#ad_iframe',
+        '#mys-wrapper',
+        '#google_center_div',
+        'iframe[name="googlefcPresent"]',
+        'iframe#google_esf',
+    ].join(',');
+
     // Contenido legítimo que nunca debe eliminarse (SERP de Google, miniaturas de vídeo).
     const PROTECTED_SELECTORS = [
         '[data-ved]', '.rg_i', '.YQ4gaf', '.bRMDJf', '.yuRUbf', '.LC20lb',
@@ -109,11 +130,12 @@
         isBlacklisted: false,
         blocklistMode: false,
         blockConsent: false,
+        stealth: true,
         active: false,
         ready: false,
     };
 
-    const seenNodes = new WeakSet();
+    let seenNodes = new WeakSet();
     let selectorCache = { key: '', value: '' };
     let observer = null;
     let timer = null;
@@ -189,10 +211,18 @@
         } catch (e) { /* noop */ }
     }
 
+    function isRemovable(el) {
+        try {
+            return el.matches(REMOVABLE_SELECTORS);
+        } catch (e) {
+            return false;
+        }
+    }
+
     function killAds() {
         if (!state.active) return 0;
 
-        let removed = 0;
+        let blocked = 0;
         let nodes;
 
         try {
@@ -205,7 +235,14 @@
             if (seenNodes.has(el)) continue;
             seenNodes.add(el);
             if (isProtected(el)) continue;
-            if (removeNode(el)) removed++;
+
+            if (state.stealth && !isRemovable(el)) {
+                // El CSS ya lo oculta. No tocamos el DOM: así el sitio no puede vernos con
+                // un MutationObserver sobre su propio cebo.
+                blocked++;
+                continue;
+            }
+            if (removeNode(el)) blocked++;
         }
 
         // Medios con src de dominio publicitario: son pocos por página, se revisan aparte.
@@ -222,15 +259,15 @@
             if (!isAdDomain(src)) continue;
             seenNodes.add(el);
             trackDomain(src);
-            if (removeNode(el)) removed++;
+            if (removeNode(el)) blocked++;
         }
 
-        if (removed > 0) {
-            pendingAds += removed;
+        if (blocked > 0) {
+            pendingAds += blocked;
             scheduleStatsFlush();
-            log('eliminados', removed);
+            log(state.stealth ? 'ocultos' : 'eliminados', blocked);
         }
-        return removed;
+        return blocked;
     }
 
     function scheduleFrame() {
@@ -409,6 +446,7 @@
             state.isBlacklisted = response.isBlacklisted === true;
             state.blocklistMode = response.blocklistMode === true;
             state.blockConsent = response.blockConsentBanners === true;
+            state.stealth = response.stealthMode !== false;
             state.ready = true;
         } catch (e) {
             log('no se pudo cargar el estado; se mantiene el bloqueo por defecto');
@@ -439,6 +477,11 @@
                     updateBlockingState();
                 }
                 break;
+            case 'stealthChanged':
+                state.stealth = message.stealthMode !== false;
+                seenNodes = new WeakSet();
+                if (state.active) killAds();
+                break;
             case 'listsChanged':
                 loadState().then(updateBlockingState);
                 break;
@@ -467,7 +510,7 @@
             }
         }, { once: true });
 
-        log('v1.1.0 inicializado');
+        log('v1.2.0 inicializado');
     }
 
     init();

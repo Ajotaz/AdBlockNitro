@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  AdBlockNitro v1.2.0                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -27,6 +27,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         blocklistDesc: el('blocklist-desc'),
         consentToggle: el('consent-toggle'),
         consentDesc: el('consent-desc'),
+        stealthToggle: el('stealth-toggle'),
+        stealthDesc: el('stealth-desc'),
         statusText: el('status-text'),
         statusDot: document.querySelector('.status-dot'),
         adsBlocked: el('ads-blocked'),
@@ -116,11 +118,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ── Carga de estado ─────────────────────────────────────────────────────
 
     async function loadState() {
-        const [enabledResponse, blocklistResponse, modeResponse, consentResponse] = await Promise.all([
+        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse] = await Promise.all([
             send({ action: 'getEnabled' }),
             send({ action: 'getBlocklistMode' }),
             send({ action: 'getMode' }),
             send({ action: 'getConsentBlocking' }),
+            send({ action: 'getStealthMode' }),
         ]);
 
         nodes.toggle.checked = enabledResponse.enabled !== false;
@@ -136,6 +139,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const blockConsent = consentResponse.blockConsentBanners === true;
         nodes.consentToggle.checked = blockConsent;
         updateConsentDesc(blockConsent);
+
+        const stealth = stealthResponse.stealthMode !== false;
+        nodes.stealthToggle.checked = stealth;
+        updateStealthDesc(stealth);
     }
 
     function updateBlocklistDesc() {
@@ -150,6 +157,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             ? 'Activado: se ocultan los banners de cookies (no se acepta nada automáticamente).'
             : 'Desactivado: los banners de cookies se muestran con normalidad.';
         nodes.consentDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
+    }
+
+    function updateStealthDesc(active) {
+        nodes.stealthDesc.textContent = active
+            ? 'Activado: los anuncios se ocultan con CSS y se quedan en el DOM (más difícil de detectar).'
+            : 'Desactivado: los anuncios se eliminan del DOM (más limpio, pero un sitio puede detectarlo).';
+        nodes.stealthDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
     }
 
     function updateModeUI(mode) {
@@ -326,6 +340,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateConsentDesc(blockConsentBanners);
         try {
             await send({ action: 'setConsentBlocking', blockConsentBanners });
+            await reloadTab();
+        } catch (e) { /* noop */ }
+    });
+
+    nodes.stealthToggle.addEventListener('change', async () => {
+        const stealthMode = nodes.stealthToggle.checked;
+        updateStealthDesc(stealthMode);
+        try {
+            await send({ action: 'setStealthMode', stealthMode });
             await reloadTab();
         } catch (e) { /* noop */ }
     });

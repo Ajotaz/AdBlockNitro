@@ -24,7 +24,7 @@
         <img src="icons/icon128.png" alt="AdBlockNitro" class="logo-img">
         <div class="logo-text">
           <span class="app-name">AdBlockNitro</span>
-          <span class="app-version" id="app-version">v1.1.0</span>
+          <span class="app-version" id="app-version">v1.2.0</span>
         </div>
       </div>
       <button class="settings-btn" id="settings-btn" title="Ajustes">
@@ -83,6 +83,22 @@
       <p class="mode-desc" id="consent-desc" style="margin-top:10px;">
         El consentimiento es responsabilidad del sitio: al ocultar su interfaz, el sitio puede perder
         el registro legal. Solo se oculta el banner; no se acepta nada por ti.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-title">Modo sigilo</span>
+          <span class="toggle-desc">Oculta los anuncios sin borrarlos del DOM</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="stealth-toggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc" id="stealth-desc" style="margin-top:10px;">
+        Recomendado: evita que los sitios detecten el bloqueador observando su propio cebo.
       </p>
     </div>
 
@@ -230,7 +246,7 @@
     </div>
 
     <footer class="popup-footer">
-      <p>AdBlockNitro v<span id="footer-version">1.1.0</span> | Navega sin anuncios. A velocidad Nitro.</p>
+      <p>AdBlockNitro v<span id="footer-version">1.2.0</span> | Navega sin anuncios. A velocidad Nitro.</p>
     </footer>
   </div>
   <script src="popup.js"></script>

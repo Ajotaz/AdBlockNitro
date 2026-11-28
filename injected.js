@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  AdBlockNitro v1.2.0                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -230,6 +230,91 @@
             adsbygoogle.cmd = adsbygoogle.cmd || [];
             adsbygoogle.cmd.push = noop;
         } catch (e) { /* noop */ }
+    } catch (e) { /* noop */ }
+
+    // ─────────────────────────────────────────────────────────────
+    // Defuser de detección (ABN-032)
+    //
+    // Un cebo de tipo script comprueba variables como `canRunAds` o el objeto de un detector
+    // comercial (BlockAdBlock / FuckAdBlock). Si no existen, el sitio concluye que bloqueas
+    // (docs/ANTI-ADBLOCK.md §1.B). Aquí se responde "todo va bien" sin tocar métricas del DOM.
+    // ─────────────────────────────────────────────────────────────
+
+    /** Oculta que la función está parcheada (el sitio puede leer Function.prototype.toString). */
+    function maskNative(fn) {
+        try {
+            Object.defineProperty(fn, 'toString', {
+                value: function () { return 'function () { [native code] }'; },
+                configurable: true,
+                writable: true,
+            });
+        } catch (e) { /* noop */ }
+        return fn;
+    }
+
+    /** Objeto con la API que esperan BlockAdBlock / FuckAdBlock: nunca detecta. */
+    function createDetectorStub() {
+        var handlers = { detected: [], notDetected: [] };
+        var api = {
+            checkOnLoad: false,
+            resetOnEnd: false,
+            onDetected: function (cb) {
+                if (typeof cb === 'function') handlers.detected.push(cb);
+                return api;
+            },
+            onNotDetected: function (cb) {
+                if (typeof cb === 'function') handlers.notDetected.push(cb);
+                return api;
+            },
+            on: function (detected, cb) {
+                if (detected === false || detected === undefined) api.onNotDetected(cb);
+                return api;
+            },
+            check: function () {
+                setTimeout(function () {
+                    for (var i = 0; i < handlers.notDetected.length; i++) {
+                        try { handlers.notDetected[i](); } catch (e) { /* noop */ }
+                    }
+                }, 0);
+                return false;
+            },
+            clearEvent: function () { return api; },
+            setOption: function () { return api; },
+            getOption: function () { return undefined; },
+            emitEvent: noop,
+            emit: noop,
+        };
+        return api;
+    }
+
+    try {
+        // Variables de cebo más habituales.
+        setGlobal('canRunAds', true);
+        setGlobal('adsBlocked', false);
+        setGlobal('ads_blocked', false);
+        setGlobal('adblock', false);
+        setGlobal('adBlockDetected', false);
+        setGlobal('adblockDetected', false);
+        setGlobal('isAdBlockActive', false);
+        setGlobal('adblockIsActive', false);
+
+        // Funciones de comprobación: devuelven "no hay bloqueo".
+        var noBlock = maskNative(function () { return false; });
+        setGlobal('checkAdBlock', noBlock);
+        setGlobal('checkAdblock', noBlock);
+        setGlobal('detectAdBlock', noBlock);
+        setGlobal('isAdBlockEnabled', noBlock);
+        setGlobal('adBlockEnabled', noBlock);
+        setGlobal('canShowAds', maskNative(function () { return true; }));
+
+        // Constructores de detectores comerciales.
+        var DetectorStub = maskNative(function BlockAdBlock() {
+            return createDetectorStub();
+        });
+        setGlobal('BlockAdBlock', DetectorStub);
+        setGlobal('FuckAdBlock', DetectorStub);
+        setGlobal('blockAdBlock', createDetectorStub());
+        setGlobal('fuckAdBlock', createDetectorStub());
     } catch (e) { /* noop */ }
 
     // ─────────────────────────────────────────────────────────────

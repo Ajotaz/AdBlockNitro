@@ -43,17 +43,3 @@ Cobertura medida sobre un sitio real.
 
 ---
 
-## [1.2.1] — 2026-11-28
-
-Hallazgos de la primera prueba contra un sitio real.
-
-### Corregido
-- **Los globals del defuser eran enumerables**: `Object.keys(window)` revelaba `adblock`,
-  `adBlockDetected`, `checkAdBlock`, `BlockAdBlock`… Ahora se definen con `enumerable: false` y
-  siguen funcionando (`canRunAds === true`, `checkAdBlock() === false`).
-- **Popup de scareware sin bloquear** al pulsar play: se añaden `premium-adblocker.online`
-  (incluye `main_frame`) y los scripts de anuncio del reproductor `dingerepilobe.com` y
-  `wokefloorer.com`.
-
----
-
