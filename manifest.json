@@ -1,21 +1,15 @@
 {
-  "_metadata": {
-    "name": "AdBlockNitro",
-    "version": "1.0.0",
-    "copyright": "2026 Ajotaz",
-    "website": "https://ajotaz.com",
-    "contact": "contact@ajotaz.com",
-    "github": "https://github.com/Ajotaz/AdBlockNitro",
-    "license": "AdBlockNitro License Agreement — See LICENSE file"
-  },
   "manifest_version": 3,
   "name": "AdBlockNitro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Navega sin anuncios. Bloqueador ligero y respetuoso con tu privacidad.",
+  "minimum_chrome_version": "111",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess",
-    "storage"
+    "declarativeNetRequestFeedback",
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -29,8 +23,11 @@
         "<all_urls>"
       ],
       "js": [
-        "injected.js",
         "content.js"
+      ],
+      "css": [
+        "inject.css",
+        "rules/cosmetic.css"
       ],
       "run_at": "document_start",
       "all_frames": true,
@@ -58,17 +55,12 @@
         "id": "ruleset_1",
         "enabled": true,
         "path": "rules.json"
+      },
+      {
+        "id": "ruleset_generated",
+        "enabled": true,
+        "path": "rules/generated.json"
       }
     ]
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "inject.css"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ]
+  }
 }

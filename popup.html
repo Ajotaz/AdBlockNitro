@@ -1,6 +1,6 @@
 <!--
   ╔═══════════════════════════════════════════════════════════════╗
-  ║  AdBlockNitro v1.0.0                                          ║
+  ║  AdBlockNitro v1.1.0                                          ║
   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
   ║  Contact: contact@ajotaz.com                                  ║
   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
@@ -24,7 +24,7 @@
         <img src="icons/icon128.png" alt="AdBlockNitro" class="logo-img">
         <div class="logo-text">
           <span class="app-name">AdBlockNitro</span>
-          <span class="app-version">v1.0.0</span>
+          <span class="app-version" id="app-version">v1.1.0</span>
         </div>
       </div>
       <button class="settings-btn" id="settings-btn" title="Ajustes">
@@ -67,6 +67,23 @@
           <span class="toggle-slider"></span>
         </label>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-title">Ocultar banners de cookies</span>
+          <span class="toggle-desc">Desactivado por defecto</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="consent-toggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <p class="mode-desc" id="consent-desc" style="margin-top:10px;">
+        El consentimiento es responsabilidad del sitio: al ocultar su interfaz, el sitio puede perder
+        el registro legal. Solo se oculta el banner; no se acepta nada por ti.
+      </p>
     </div>
 
     <div class="card">
@@ -152,6 +169,7 @@
           <span class="stat-value" id="since-date">--</span>
         </div>
       </div>
+      <p class="mode-desc" id="stats-breakdown" style="margin-top:10px;">Red: 0 · DOM: 0</p>
     </div>
 
     <button class="btn-reset" id="btn-reset">
@@ -212,7 +230,7 @@
     </div>
 
     <footer class="popup-footer">
-      <p>AdBlockNitro v1.0.0 | Navega sin anuncios. A velocidad Nitro.</p>
+      <p>AdBlockNitro v<span id="footer-version">1.1.0</span> | Navega sin anuncios. A velocidad Nitro.</p>
     </footer>
   </div>
   <script src="popup.js"></script>

@@ -1,336 +1,410 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.0.0                                          ║
- * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
+ * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
- * ║  Licensed under the AdBlockNitro License Agreement.          ║
+ * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
+ * ║  Licensed under the AdBlockNitro License Agreement.           ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-// AdBlockNitro v1.0.0 — Popup Script
+// AdBlockNitro — Popup.
+//
+// Reglas que aplica este archivo:
+//   · No modificar listas como efecto colateral de otra acción (docs/LESSONS.md L-06).
+//   · Recargar la pestaña cuando cambie algo que afecte al registro del script MAIN.
+//   · Pintar datos del usuario con textContent, nunca con innerHTML (L-11).
+
+'use strict';
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const toggle = document.getElementById('enabled-toggle');
-    const blocklistToggle = document.getElementById('blocklist-toggle');
-    const blocklistDesc = document.getElementById('blocklist-desc');
-    const statusText = document.getElementById('status-text');
-    const statusDot = document.querySelector('.status-dot');
-    const adsBlockedEl = document.getElementById('ads-blocked');
-    const domainsBlockedEl = document.getElementById('domains-blocked');
-    const sinceDateEl = document.getElementById('since-date');
-    const btnReset = document.getElementById('btn-reset');
-    const modeDesc = document.getElementById('mode-desc');
-    const settingsBtn = document.getElementById('settings-btn');
-    const settingsOverlay = document.getElementById('settings-overlay');
-    const settingsClose = document.getElementById('settings-close');
+    const el = (id) => document.getElementById(id);
 
-    const modePills = document.querySelectorAll('.mode-pill');
-    const siteCard = document.getElementById('site-card');
-    const siteDomainEl = document.getElementById('site-domain');
-    const siteBadge = document.getElementById('site-badge');
-    const siteBtns = document.querySelectorAll('.site-btn');
-
-    const whitelistInput = document.getElementById('whitelist-input');
-    const whitelistAdd = document.getElementById('whitelist-add');
-    const whitelistList = document.getElementById('whitelist-list');
-    const blacklistInput = document.getElementById('blacklist-input');
-    const blacklistAdd = document.getElementById('blacklist-add');
-    const blacklistList = document.getElementById('blacklist-list');
-
-    let currentDomain = '';
-    let currentMode = 'custom';
-    let blocklistMode = false;
-
-    const MODE_DESCRIPTIONS = {
-        strict: 'Maxima proteccion: ads + trackers + cookies + fingerprinting',
-        relaxed: 'Solo anuncios obvios: Google Ads, banners, pop-ups',
-        custom: 'Configura cada sitio individualmente'
+    const nodes = {
+        toggle: el('enabled-toggle'),
+        blocklistToggle: el('blocklist-toggle'),
+        blocklistDesc: el('blocklist-desc'),
+        consentToggle: el('consent-toggle'),
+        consentDesc: el('consent-desc'),
+        statusText: el('status-text'),
+        statusDot: document.querySelector('.status-dot'),
+        adsBlocked: el('ads-blocked'),
+        domainsBlocked: el('domains-blocked'),
+        sinceDate: el('since-date'),
+        statsBreakdown: el('stats-breakdown'),
+        btnReset: el('btn-reset'),
+        modeDesc: el('mode-desc'),
+        settingsBtn: el('settings-btn'),
+        settingsOverlay: el('settings-overlay'),
+        settingsClose: el('settings-close'),
+        siteCard: el('site-card'),
+        siteDomain: el('site-domain'),
+        siteBadge: el('site-badge'),
+        whitelistInput: el('whitelist-input'),
+        whitelistAdd: el('whitelist-add'),
+        whitelistList: el('whitelist-list'),
+        blacklistInput: el('blacklist-input'),
+        blacklistAdd: el('blacklist-add'),
+        blacklistList: el('blacklist-list'),
+        appVersion: el('app-version'),
+        footerVersion: el('footer-version'),
     };
 
-    async function getCurrentTab() {
-        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-        return tabs[0] || null;
+    const modePills = document.querySelectorAll('.mode-pill');
+    const siteBtns = document.querySelectorAll('.site-btn');
+
+    let currentDomain = '';
+    let currentMode = 'strict';
+    let blocklistMode = false;
+    let currentTabId = null;
+    let statsTimer = null;
+
+    const MODE_DESCRIPTIONS = {
+        strict: 'Máxima protección: anuncios, trackers y redes de subastas.',
+        relaxed: 'Solo anuncios evidentes: Google Ads, banners y pop-ups.',
+        custom: 'Ajusta cada sitio a mano (permitir / bloquear / defecto).',
+    };
+
+    // ── Utilidades ──────────────────────────────────────────────────────────
+
+    function send(message) {
+        return new Promise((resolve, reject) => {
+            try {
+                chrome.runtime.sendMessage(message, (response) => {
+                    const error = chrome.runtime.lastError;
+                    if (error) reject(new Error(error.message));
+                    else resolve(response);
+                });
+            } catch (e) {
+                reject(e);
+            }
+        });
     }
+
+    async function reloadTab() {
+        if (!currentTabId) return;
+        try {
+            await chrome.tabs.reload(currentTabId);
+        } catch (e) { /* pestaña cerrada o no recargable */ }
+    }
+
+    function formatNumber(num) {
+        const value = Number(num) || 0;
+        if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+        if (value >= 1000) return (value / 1000).toFixed(1) + 'K';
+        return String(value);
+    }
+
+    function setStatus(enabled, failed) {
+        if (!nodes.statusText) return;
+        if (failed) {
+            nodes.statusText.textContent = 'No se pudo conectar con la extensión';
+            nodes.statusDot.classList.remove('active');
+            return;
+        }
+        nodes.statusText.textContent = enabled ? 'Protección activa' : 'Protección pausada';
+        nodes.statusDot.classList.toggle('active', enabled);
+    }
+
+    function applyVersion() {
+        const version = chrome.runtime.getManifest().version;
+        if (nodes.appVersion) nodes.appVersion.textContent = 'v' + version;
+        if (nodes.footerVersion) nodes.footerVersion.textContent = version;
+    }
+
+    // ── Carga de estado ─────────────────────────────────────────────────────
 
     async function loadState() {
-        try {
-            const res = await chrome.runtime.sendMessage({ action: 'getEnabled' });
-            toggle.checked = res.enabled;
-            updateStatusBanner(res.enabled);
-        } catch (e) { console.error('Error cargando estado:', e); }
-    }
+        const [enabledResponse, blocklistResponse, modeResponse, consentResponse] = await Promise.all([
+            send({ action: 'getEnabled' }),
+            send({ action: 'getBlocklistMode' }),
+            send({ action: 'getMode' }),
+            send({ action: 'getConsentBlocking' }),
+        ]);
 
-    async function loadBlocklistMode() {
-        try {
-            const res = await chrome.runtime.sendMessage({ action: 'getBlocklistMode' });
-            blocklistMode = res.blocklistMode === true;
-            blocklistToggle.checked = blocklistMode;
-            updateBlocklistDesc();
-        } catch (e) { console.error('Error cargando blocklistMode:', e); }
+        nodes.toggle.checked = enabledResponse.enabled !== false;
+        setStatus(nodes.toggle.checked, false);
+
+        blocklistMode = blocklistResponse.blocklistMode === true;
+        nodes.blocklistToggle.checked = blocklistMode;
+        updateBlocklistDesc();
+
+        currentMode = modeResponse.mode || 'strict';
+        updateModeUI(currentMode);
+
+        const blockConsent = consentResponse.blockConsentBanners === true;
+        nodes.consentToggle.checked = blockConsent;
+        updateConsentDesc(blockConsent);
     }
 
     function updateBlocklistDesc() {
+        nodes.blocklistDesc.textContent = blocklistMode
+            ? 'Activado: solo bloquea en los sitios de la lista negra (máx. 25). El resto queda libre en red y DOM.'
+            : 'Desactivado: bloquea en todas las webs excepto las que pongas en la lista blanca.';
+        nodes.blocklistDesc.style.color = blocklistMode ? 'var(--accent-text)' : 'var(--text-muted)';
+    }
+
+    function updateConsentDesc(active) {
+        nodes.consentDesc.textContent = active
+            ? 'Activado: se ocultan los banners de cookies (no se acepta nada automáticamente).'
+            : 'Desactivado: los banners de cookies se muestran con normalidad.';
+        nodes.consentDesc.style.color = active ? 'var(--accent-text)' : 'var(--text-muted)';
+    }
+
+    function updateModeUI(mode) {
+        modePills.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === mode));
+        nodes.modeDesc.textContent = MODE_DESCRIPTIONS[mode] || MODE_DESCRIPTIONS.strict;
+    }
+
+    function updateSiteUI(siteMode, info) {
+        siteBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.action === siteMode));
+        nodes.siteBadge.className = 'site-badge';
+
+        if (siteMode === 'block') {
+            nodes.siteBadge.textContent = 'Bloqueado';
+            nodes.siteBadge.classList.add('blocked');
+            return;
+        }
+        if (siteMode === 'allow') {
+            nodes.siteBadge.textContent = 'Permitido';
+            nodes.siteBadge.classList.add('allowed');
+            return;
+        }
         if (blocklistMode) {
-            blocklistDesc.textContent = 'Activado: solo bloquea anuncios en los sitios que anadas a la lista de bloqueo. YouTube, Discord y el resto quedan libres.';
-            blocklistDesc.style.color = 'var(--accent-text)';
-        } else {
-            blocklistDesc.textContent = 'Desactivado: bloquea anuncios en todas las webs excepto las que anadas a la lista de permitidos.';
-            blocklistDesc.style.color = 'var(--text-muted)';
+            if (info && info.isBlacklisted) {
+                nodes.siteBadge.textContent = 'En lista de bloqueo';
+                nodes.siteBadge.classList.add('blocked');
+            } else {
+                nodes.siteBadge.textContent = 'Libre (no en la lista)';
+            }
+            return;
         }
-    }
-
-    function updateStatusBanner(enabled) {
-        if (enabled) {
-            statusText.textContent = 'Proteccion activa';
-            statusDot.classList.add('active');
-        } else {
-            statusText.textContent = 'Proteccion pausada';
-            statusDot.classList.remove('active');
+        if (info && info.isWhitelisted) {
+            nodes.siteBadge.textContent = 'En lista de permitidos';
+            nodes.siteBadge.classList.add('allowed');
+            return;
         }
-    }
-
-    async function loadMode() {
-        try {
-            const res = await chrome.runtime.sendMessage({ action: 'getMode' });
-            currentMode = res.mode || 'custom';
-            updateModeUI(currentMode);
-        } catch (e) { console.error('Error cargando modo:', e); }
+        nodes.siteBadge.textContent = 'Por defecto';
     }
 
     async function loadSiteInfo() {
         try {
-            const tab = await getCurrentTab();
-            if (tab && tab.url) {
-                const url = new URL(tab.url);
-                currentDomain = url.hostname;
-                siteDomainEl.textContent = currentDomain;
-                const res = await chrome.runtime.sendMessage({ action: 'getCurrentSiteMode', domain: currentDomain });
-                updateSiteUI(res.siteMode || 'default', res);
-            } else {
-                siteDomainEl.textContent = 'Ninguna pestana activa';
-                siteBadge.textContent = '--';
-                siteBadge.className = 'site-badge';
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (!tab) {
+                nodes.siteDomain.textContent = 'Ninguna pestaña activa';
+                nodes.siteBadge.textContent = '--';
+                return;
             }
-        } catch (e) { console.error('Error cargando sitio:', e); siteDomainEl.textContent = 'No disponible'; }
+            currentTabId = tab.id || null;
+
+            if (!tab.url || !/^https?:/i.test(tab.url)) {
+                nodes.siteDomain.textContent = 'Página interna del navegador';
+                nodes.siteBadge.textContent = '--';
+                nodes.siteBadge.className = 'site-badge';
+                return;
+            }
+
+            currentDomain = new URL(tab.url).hostname;
+            nodes.siteDomain.textContent = currentDomain;
+
+            const info = await send({ action: 'getCurrentSiteMode', domain: currentDomain });
+            updateSiteUI((info && info.siteMode) || 'default', info);
+        } catch (e) {
+            nodes.siteDomain.textContent = 'No disponible';
+        }
     }
 
     async function loadStats() {
         try {
-            const stats = await chrome.runtime.sendMessage({ action: 'getStats' });
-            adsBlockedEl.textContent = formatNumber(stats.adsBlocked || 0);
-            domainsBlockedEl.textContent = formatNumber(stats.domainsBlocked || 0);
-            sinceDateEl.textContent = stats.since ? new Date(stats.since).toLocaleDateString('es-ES') : 'Hoy';
-        } catch (e) { console.error('Error cargando stats:', e); }
-    }
-
-    function formatNumber(num) {
-        if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
-        if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
-        return num.toString();
-    }
-
-    function updateModeUI(mode) {
-        modePills.forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
-        modeDesc.textContent = MODE_DESCRIPTIONS[mode] || MODE_DESCRIPTIONS.custom;
-        siteCard.style.display = 'block';
-    }
-
-    function updateSiteUI(siteMode, res) {
-        siteBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.action === siteMode));
-        siteBadge.className = 'site-badge';
-
-        if (siteMode === 'block') {
-            siteBadge.textContent = 'Bloqueado';
-            siteBadge.classList.add('blocked');
-        } else if (siteMode === 'allow') {
-            siteBadge.textContent = 'Permitido';
-            siteBadge.classList.add('allowed');
-        } else {
-            if (blocklistMode) {
-                if (res && res.isBlacklisted) {
-                    siteBadge.textContent = 'En lista de bloqueo';
-                    siteBadge.classList.add('blocked');
-                } else {
-                    siteBadge.textContent = 'Libre (no en lista)';
-                }
-            } else {
-                if (res && res.isWhitelisted) {
-                    siteBadge.textContent = 'En lista de permitidos';
-                    siteBadge.classList.add('allowed');
-                } else {
-                    siteBadge.textContent = 'Por defecto';
-                }
+            const stats = await send({ action: 'getStats', tabId: currentTabId });
+            nodes.adsBlocked.textContent = formatNumber(stats.adsBlocked);
+            nodes.domainsBlocked.textContent = formatNumber(stats.domainsBlocked);
+            nodes.sinceDate.textContent = stats.since ? new Date(stats.since).toLocaleDateString('es-ES') : 'Hoy';
+            if (nodes.statsBreakdown) {
+                nodes.statsBreakdown.textContent = `Red: ${formatNumber(stats.netBlocked)} · DOM: ${formatNumber(stats.domBlocked)}`;
             }
+        } catch (e) { /* sin estadísticas disponibles */ }
+    }
+
+    // ── Listas (sin innerHTML con datos del usuario) ────────────────────────
+
+    function renderList(container, items, listType) {
+        container.textContent = '';
+        if (!items.length) return;
+
+        for (const domain of items) {
+            const li = document.createElement('li');
+            li.className = 'settings-list-item';
+
+            const span = document.createElement('span');
+            span.className = 'domain';
+            span.textContent = domain;
+
+            const button = document.createElement('button');
+            button.className = 'remove-btn';
+            button.type = 'button';
+            button.textContent = '\u00d7';
+            button.title = 'Quitar ' + domain;
+            button.addEventListener('click', async () => {
+                const action = listType === 'whitelist' ? 'removeFromWhitelist' : 'removeFromBlacklist';
+                await send({ action, domain });
+                await loadLists();
+                await loadSiteInfo();
+                await reloadTab();
+            });
+
+            li.appendChild(span);
+            li.appendChild(button);
+            container.appendChild(li);
         }
     }
 
-    // === TOGGLE PRINCIPAL: pausar = auto-whitelist + recargar ===
-    toggle.addEventListener('change', async () => {
-        const enabled = toggle.checked;
-        updateStatusBanner(enabled);
+    async function loadLists() {
         try {
-            const tab = await getCurrentTab();
-            let domain = '';
-            if (tab && tab.url) {
-                try {
-                    domain = new URL(tab.url).hostname;
-                } catch(e) {}
-            }
+            const response = await send({ action: 'getLists' });
+            renderList(nodes.whitelistList, response.whitelist || [], 'whitelist');
+            renderList(nodes.blacklistList, response.blacklist || [], 'blacklist');
+        } catch (e) { /* listas no disponibles */ }
+    }
 
-            if (!enabled && domain) {
-                // El usuario esta PAUSANDO: auto-whitelist este dominio
-                await chrome.runtime.sendMessage({ action: 'addToWhitelist', domain });
-            }
+    function domainFromInput(input) {
+        return input.value
+            .trim()
+            .toLowerCase()
+            .replace(/^[a-z]+:\/\//, '')
+            .replace(/^www\./, '')
+            .split('/')[0]
+            .split(':')[0];
+    }
 
-            await chrome.runtime.sendMessage({ action: 'setEnabled', enabled });
+    async function addToList(kind) {
+        const input = kind === 'whitelist' ? nodes.whitelistInput : nodes.blacklistInput;
+        const domain = domainFromInput(input);
+        if (!domain) return;
 
-            if (tab && tab.id) {
-                chrome.tabs.reload(tab.id);
-            }
-        } catch (e) { console.error('Error cambiando estado:', e); }
+        const action = kind === 'whitelist' ? 'addToWhitelist' : 'addToBlacklist';
+        const response = await send({ action, domain });
+
+        if (response && response.success) {
+            input.value = '';
+            await loadLists();
+            await loadSiteInfo();
+            await reloadTab();
+        } else {
+            input.value = '';
+            input.placeholder = (response && response.error) || 'Dominio no válido';
+            setTimeout(() => { input.placeholder = kind === 'whitelist' ? 'ej: gmail.com' : 'ej: sitio-con-muchos-ads.com'; }, 2500);
+        }
+    }
+
+    // ── Eventos ─────────────────────────────────────────────────────────────
+
+    nodes.toggle.addEventListener('change', async () => {
+        const enabled = nodes.toggle.checked;
+        setStatus(enabled, false);
+        try {
+            await send({ action: 'setEnabled', enabled });
+            await reloadTab();
+        } catch (e) {
+            setStatus(!enabled, true);
+        }
     });
 
-    blocklistToggle.addEventListener('change', async () => {
-        blocklistMode = blocklistToggle.checked;
+    nodes.blocklistToggle.addEventListener('change', async () => {
+        blocklistMode = nodes.blocklistToggle.checked;
         updateBlocklistDesc();
         try {
-            await chrome.runtime.sendMessage({ action: 'setBlocklistMode', blocklistMode });
-            loadSiteInfo();
-        } catch (e) { console.error('Error cambiando blocklistMode:', e); }
+            await send({ action: 'setBlocklistMode', blocklistMode });
+            await loadSiteInfo();
+            await reloadTab();
+        } catch (e) { /* estado revertido al recargar el popup */ }
     });
 
-    modePills.forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const mode = btn.dataset.mode;
-            currentMode = mode;
-            updateModeUI(mode);
-            try { await chrome.runtime.sendMessage({ action: 'setMode', mode }); }
-            catch (e) { console.error('Error cambiando modo:', e); }
-        });
-    });
-
-    siteBtns.forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const action = btn.dataset.action;
-            updateSiteUI(action, null);
-            try { await chrome.runtime.sendMessage({ action: 'setSiteMode', domain: currentDomain, siteMode: action }); }
-            catch (e) { console.error('Error cambiando modo del sitio:', e); }
-        });
-    });
-
-    btnReset.addEventListener('click', async () => {
+    nodes.consentToggle.addEventListener('change', async () => {
+        const blockConsentBanners = nodes.consentToggle.checked;
+        updateConsentDesc(blockConsentBanners);
         try {
-            await chrome.runtime.sendMessage({ action: 'resetStats' });
-            loadStats();
-            btnReset.innerHTML = `<svg class="icon-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Reseteado`;
+            await send({ action: 'setConsentBlocking', blockConsentBanners });
+            await reloadTab();
+        } catch (e) { /* noop */ }
+    });
+
+    modePills.forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            currentMode = btn.dataset.mode;
+            updateModeUI(currentMode);
+            try {
+                await send({ action: 'setMode', mode: currentMode });
+                await reloadTab();
+            } catch (e) { /* noop */ }
+        });
+    });
+
+    siteBtns.forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const siteMode = btn.dataset.action;
+            updateSiteUI(siteMode, null);
+            try {
+                const response = await send({ action: 'setSiteMode', domain: currentDomain, siteMode });
+                if (response && response.success === false) {
+                    nodes.siteDomain.textContent = response.error || 'No se pudo aplicar';
+                    return;
+                }
+                await reloadTab();
+            } catch (e) { /* noop */ }
+        });
+    });
+
+    nodes.btnReset.addEventListener('click', async () => {
+        try {
+            await send({ action: 'resetStats' });
+            await loadStats();
+            nodes.btnReset.textContent = 'Estadísticas reseteadas';
             setTimeout(() => {
-                btnReset.innerHTML = `<svg class="icon-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> Resetear estadisticas`;
+                nodes.btnReset.textContent = 'Resetear estadísticas';
             }, 1500);
-        } catch (e) { console.error('Error reseteando stats:', e); }
+        } catch (e) { /* noop */ }
     });
 
     function openSettings() {
-        settingsOverlay.classList.add('active');
+        nodes.settingsOverlay.classList.add('active');
         loadLists();
     }
 
     function closeSettings() {
-        settingsOverlay.classList.remove('active');
+        nodes.settingsOverlay.classList.remove('active');
     }
 
-    settingsBtn.addEventListener('click', openSettings);
-    settingsClose.addEventListener('click', closeSettings);
-    settingsOverlay.addEventListener('click', (e) => {
-        if (e.target === settingsOverlay) closeSettings();
+    nodes.settingsBtn.addEventListener('click', openSettings);
+    nodes.settingsClose.addEventListener('click', closeSettings);
+    nodes.settingsOverlay.addEventListener('click', (event) => {
+        if (event.target === nodes.settingsOverlay) closeSettings();
     });
 
-    async function loadLists() {
-        try {
-            const res = await chrome.runtime.sendMessage({ action: 'getLists' });
-            renderList(whitelistList, res.whitelist || [], 'whitelist');
-            renderList(blacklistList, res.blacklist || [], 'blacklist');
-        } catch (e) { console.error('Error cargando listas:', e); }
-    }
-
-    function renderList(container, items, listType) {
-        container.innerHTML = '';
-        if (items.length === 0) return;
-        items.forEach(domain => {
-            const li = document.createElement('li');
-            li.className = 'settings-list-item';
-            li.innerHTML = `
-                <span class="domain">${escapeHtml(domain)}</span>
-                <button class="remove-btn" data-domain="${escapeHtml(domain)}" data-list="${listType}" title="Eliminar">&times;</button>
-            `;
-            container.appendChild(li);
-        });
-
-        container.querySelectorAll('.remove-btn').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const domain = btn.dataset.domain;
-                const list = btn.dataset.list;
-                try {
-                    if (list === 'whitelist') {
-                        await chrome.runtime.sendMessage({ action: 'removeFromWhitelist', domain });
-                    } else {
-                        await chrome.runtime.sendMessage({ action: 'removeFromBlacklist', domain });
-                    }
-                    loadLists();
-                } catch (e) { console.error('Error eliminando:', e); }
-            });
-        });
-    }
-
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
-
-    function getDomainFromInput(input) {
-        let val = input.value.trim().toLowerCase();
-        val = val.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
-        return val;
-    }
-
-    whitelistAdd.addEventListener('click', async () => {
-        const domain = getDomainFromInput(whitelistInput);
-        if (!domain) return;
-        try {
-            const res = await chrome.runtime.sendMessage({ action: 'addToWhitelist', domain });
-            if (res.success) {
-                whitelistInput.value = '';
-                loadLists();
-            }
-        } catch (e) { console.error('Error anadiendo:', e); }
+    nodes.whitelistAdd.addEventListener('click', () => addToList('whitelist'));
+    nodes.blacklistAdd.addEventListener('click', () => addToList('blacklist'));
+    nodes.whitelistInput.addEventListener('keypress', (event) => {
+        if (event.key === 'Enter') addToList('whitelist');
+    });
+    nodes.blacklistInput.addEventListener('keypress', (event) => {
+        if (event.key === 'Enter') addToList('blacklist');
     });
 
-    whitelistInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') whitelistAdd.click();
-    });
+    // ── Arranque ────────────────────────────────────────────────────────────
 
-    blacklistAdd.addEventListener('click', async () => {
-        const domain = getDomainFromInput(blacklistInput);
-        if (!domain) return;
-        try {
-            const res = await chrome.runtime.sendMessage({ action: 'addToBlacklist', domain });
-            if (res.success) {
-                blacklistInput.value = '';
-                loadLists();
-            }
-        } catch (e) { console.error('Error anadiendo:', e); }
-    });
-
-    blacklistInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') blacklistAdd.click();
-    });
-
-    await loadState();
-    await loadBlocklistMode();
-    await loadMode();
+    applyVersion();
     await loadSiteInfo();
+
+    try {
+        await loadState();
+    } catch (e) {
+        setStatus(false, true);
+    }
+
     await loadStats();
-    setInterval(loadStats, 1000);
+    statsTimer = setInterval(loadStats, 1500);
+    window.addEventListener('unload', () => {
+        if (statsTimer) clearInterval(statsTimer);
+    });
 });

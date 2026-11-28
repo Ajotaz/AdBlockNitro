@@ -1,13 +1,16 @@
 /* ╔═══════════════════════════════════════════════════════════════╗
-   ║  AdBlockNitro v1.0.0                                          ║
-   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
+   ║  AdBlockNitro v1.1.0                                          ║
+   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
    ║  Contact: contact@ajotaz.com                                  ║
-   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
-   ║  Licensed under the AdBlockNitro License Agreement.          ║
+   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
+   ║  Licensed under the AdBlockNitro License Agreement.           ║
    ║  See LICENSE for full terms.                                  ║
    ╚═══════════════════════════════════════════════════════════════╝ */
 
-/* === Google Ads especificos === */
+/* Se declara en manifest.json → content_scripts[].css (no se inyecta por fetch).
+   Esta hoja solo OCULTA; la eliminación del DOM la hace content.js. */
+
+/* ── Google Ads / AdSense ─────────────────────────────────────────────── */
 .adsbygoogle,
 .adsbygoogle-noablate,
 ins.adsbygoogle,
@@ -16,23 +19,6 @@ ins.adsbygoogle,
 [data-google-query-id],
 iframe[name="googlefcPresent"],
 iframe#google_esf,
-
-/* Iframes de anuncios conocidos */
-iframe[src*="googlesyndication.com"],
-iframe[src*="doubleclick.net"],
-iframe[src*="googleadservices.com"],
-iframe[src*="google.com/pagead"],
-iframe[src*="googletagservices.com"],
-iframe[src*="amazon-adsystem.com"],
-iframe[src*="adnxs.com"],
-iframe[src*="criteo.com"],
-iframe[src*="criteo.net"],
-iframe[src*="pubmatic.com"],
-iframe[src*="openx.net"],
-iframe[src*="rubiconproject.com"],
-iframe[title="Advertisement"],
-
-/* IDs comunes de contenedores de ads */
 #google_ads_frame,
 #google_ads_frame1,
 #google_ads_frame2,
@@ -41,124 +27,89 @@ iframe[title="Advertisement"],
 #aswift_2,
 #ad_iframe,
 #mys-wrapper,
+#google_center_div,
+#ad_unit,
 [id*="google_ads"]:not([data-ved]):not(.g):not(.rg_i),
-[id*="__gtm"],
 
-/* Clases especificas de anuncios */
+/* ── Iframes de redes de publicidad ───────────────────────────────────── */
+iframe[src*="googlesyndication.com"],
+iframe[src*="doubleclick.net"],
+iframe[src*="googleadservices.com"],
+iframe[src*="google.com/pagead"],
+iframe[src*="googletagservices.com"],
+iframe[src*="amazon-adsystem.com"],
+iframe[src*="adnxs.com"],
+iframe[src*="criteo.com"],
+iframe[src*="pubmatic.com"],
+iframe[src*="openx.net"],
+iframe[src*="rubiconproject.com"],
+iframe[src*="outbrain.com"],
+iframe[src*="taboola.com"],
+iframe[title="Advertisement"],
+iframe[src*="google_ads_iframe"],
+
+/* ── Contenedores genéricos de anuncios ────────────────────────────────
+   Solo clases/ids específicos de publicidad. No se ocultan clases genéricas
+   como .promoted o .sponsored (son contenido editorial legítimo en prensa). */
 .ad-wrapper,
 .ad-container,
 .ad-unit,
 .ad-slot,
 .ad-banner,
 .ad-box,
-.sponsored,
 .sponsored-content,
-.promoted,
-.promoted-content,
 .native-ad,
 .outbrain,
 .taboola,
 .revcontent,
 .mgid,
-
-/* Contenedores de anuncios genericos pero seguros */
-#google_center_div,
-#ad_unit,
-#ads,
 .ad_container,
 .google-ad,
-.google-ad-container,
-
-/* Consentimiento / Cookies */
-.fc-dialog-container,
-.fc-consent-root,
-.fc-dialog-overlay,
-#cookie-banner,
-#cookie-consent,
-.cc-banner,
-.cc-window,
-.cookie-notice,
-.cookie-banner,
-.gdpr-banner,
-.gdpr-notice,
-.onetrust-consent-sdk,
-#onetrust-consent-sdk,
-#onetrust-banner-sdk,
-.ot-sdk-show-settings,
-.cookiebot,
-#CybotCookiebotDialog,
-.CybotCookiebotDialog,
-.usercentrics-root,
-#usercentrics-root,
-.sourcepoint-modal,
-#sourcepoint-modal
+.google-ad-container
 {
     display: none !important;
-    visibility: hidden !important;
-    opacity: 0 !important;
-    width: 0 !important;
-    height: 0 !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    max-width: 0 !important;
-    max-height: 0 !important;
-    position: absolute !important;
-    z-index: -9999 !important;
-    pointer-events: none !important;
-    overflow: hidden !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: none !important;
 }
 
-/* === PROTECCION: forzar pointer-events en contenido legitimo === */
-main,
-main *,
-article,
-article *,
-section:not([class*="ad"]):not([id*="ad"]),
-section:not([class*="ad"]):not([id*="ad"]) *,
-.content:not([class*="ad"]):not([id*="ad"]),
-.content:not([class*="ad"]):not([id*="ad"]) *,
-[role="main"],
-[role="main"] *,
-[role="article"],
-[role="article"] *,
-#content,
-#content *,
-#main,
-#main *,
-.main-content,
-.main-content *,
-.page-content,
-.page-content *,
-.site-content,
-.site-content *,
-.entry-content,
-.entry-content *,
-.post-content,
-.post-content *,
-.article-content,
-.article-content *
+/* ── Banners de consentimiento de cookies (OPT-IN) ─────────────────────
+   Ocultar la UI de consentimiento tiene implicaciones legales para el sitio,
+   así que solo se aplica si el usuario lo activa en el popup. content.js pone
+   o quita el atributo data-abn-consent en <html>. */
+html[data-abn-consent="1"] .fc-dialog-container,
+html[data-abn-consent="1"] .fc-consent-root,
+html[data-abn-consent="1"] .fc-dialog-overlay,
+html[data-abn-consent="1"] #cookie-banner,
+html[data-abn-consent="1"] #cookie-consent,
+html[data-abn-consent="1"] .cc-banner,
+html[data-abn-consent="1"] .cc-window,
+html[data-abn-consent="1"] .cookie-notice,
+html[data-abn-consent="1"] .cookie-banner,
+html[data-abn-consent="1"] .gdpr-banner,
+html[data-abn-consent="1"] .gdpr-notice,
+html[data-abn-consent="1"] .onetrust-consent-sdk,
+html[data-abn-consent="1"] #onetrust-consent-sdk,
+html[data-abn-consent="1"] #onetrust-banner-sdk,
+html[data-abn-consent="1"] .ot-sdk-show-settings,
+html[data-abn-consent="1"] .cookiebot,
+html[data-abn-consent="1"] #CybotCookiebotDialog,
+html[data-abn-consent="1"] .CybotCookiebotDialog,
+html[data-abn-consent="1"] .usercentrics-root,
+html[data-abn-consent="1"] #usercentrics-root,
+html[data-abn-consent="1"] .sourcepoint-modal,
+html[data-abn-consent="1"] #sourcepoint-modal
 {
-    pointer-events: auto !important;
+    display: none !important;
 }
 
-/* === PROTEGER imagenes de busqueda y contenido legitimo === */
-img[src*="googleusercontent.com"],
-img[src*="gstatic.com"],
-.rg_i, .YQ4gaf, .bRMDJf,
-[data-ved] img,
-.yuRUbf img,
-.LC20lb,
-.VwiC3b
-{
-    display: block !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-    width: auto !important;
-    height: auto !important;
-    position: static !important;
-    z-index: auto !important;
-    pointer-events: auto !important;
+/* ── Huecos vacíos tras retirar un anuncio ────────────────────────────
+   Evita el típico rectángulo blanco de 300x250. */
+.ad-wrapper:empty,
+.ad-container:empty,
+.ad-unit:empty,
+.ad-slot:empty,
+.ad-banner:empty,
+.ad-box:empty,
+.ad_container:empty,
+.google-ad:empty,
+.google-ad-container:empty {
+    display: none !important;
 }

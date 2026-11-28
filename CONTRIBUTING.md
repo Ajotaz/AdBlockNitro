@@ -1,6 +1,6 @@
 <!--
   ╔═══════════════════════════════════════════════════════════════╗
-  ║  AdBlockNitro v1.0.0                                          ║
+  ║  AdBlockNitro v1.1.0                                          ║
   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
   ║  Contact: contact@ajotaz.com                                  ║
   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
@@ -48,7 +48,7 @@ Antes de reportar, verifica:
 
 **Entorno:**
 - Versión de Chrome: [ej. 126.0.6478.63]
-- Versión de AdBlockNitro: [ej. 1.0.0]
+- Versión de AdBlockNitro: [ej. 1.1.0]
 - Sistema operativo: [ej. Windows 11 / macOS 14 / Ubuntu 24.04]
 - URL donde ocurre: [ej. https://ejemplo.com]
 

@@ -1,6 +1,6 @@
 <!--
   ╔═══════════════════════════════════════════════════════════════╗
-  ║  AdBlockNitro v1.0.0                                          ║
+  ║  AdBlockNitro v1.1.0                                          ║
   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
   ║  Contact: contact@ajotaz.com                                  ║
   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
@@ -16,7 +16,7 @@
 **Navega sin anuncios. A velocidad Nitro.**
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Disponible%20pronto-4285F4?logo=googlechrome&logoColor=white&style=for-the-badge)](https://chrome.google.com/webstore)
-[![Versión](https://img.shields.io/badge/versión-1.0.0-00e5cc?style=for-the-badge)](https://github.com/Ajotaz/AdBlockNitro/releases)
+[![Versión](https://img.shields.io/badge/versión-1.1.0-00e5cc?style=for-the-badge)](https://github.com/Ajotaz/AdBlockNitro/releases)
 [![Licencia](https://img.shields.io/badge/licencia-Comercial%20%7C%20Pago%20para%20Distribuir-ff4d6d?style=for-the-badge)](LICENSE)
 [![Manifest](https://img.shields.io/badge/Manifest-V3-1e293b?style=for-the-badge&logo=googlechrome)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 [![Autor](https://img.shields.io/badge/by-Ajotaz-00e5cc?style=for-the-badge)](https://ajotaz.com)
@@ -45,8 +45,12 @@ Bloqueador de publicidad ligero, rápido y respetuoso con tu privacidad para **G
 | ⚡ **Bloqueo en red** | `declarativeNetRequest` intercepta requests antes de que lleguen al navegador |
 | 🛡️ **Bloqueo en DOM** | `content.js` + `inject.css` eliminan elementos de anuncios en tiempo real |
 | 🔒 **Neutralización de APIs** | `injected.js` desactiva APIs de publicidad antes de que los scripts del sitio las usen |
-| 🎛️ **3 modos de operación** | Estricto / Relajado / Custom |
-| 📋 **Listas blanca y negra** | Permite o bloquea sitios específicos desde el panel de configuración |
+| 🎛️ **3 modos de operación** | Estricto / Relajado / Custom (hoy cambian el filtrado DOM; el de red está pendiente, ver backlog) |
+| 📋 **Listas blanca y negra** | Permite o bloquea sitios específicos; afecta a la red (reglas dinámicas) y al DOM |
+| 🍪 **Banners de cookies** | Opción **desactivada por defecto**: solo oculta la interfaz, no acepta nada |
+| 📊 **Estadísticas reales** | Cuenta bloqueos de red (DNR) y de DOM por separado |
+| 🗂️ **Listas mantenibles** | Ruleset generado desde EasyList + EasyPrivacy (~29 000 reglas) + CSS cosmético |
+| 🧠 **Capa MAIN** | `injected.js` corre en el mundo de la página, registrado en caliente solo donde toca bloquear |
 | 🔴 **Toggle de activación** | Activa o desactiva la extensión sin necesidad de desinstalar |
 | 📊 **Estadísticas en vivo** | Contador de anuncios y dominios bloqueados |
 
@@ -73,7 +77,7 @@ Haz clic en el icono de **⚙️ ajustes** dentro del popup para abrir el panel 
 - **Sitios protegidos (blacklist)** — La extensión siempre estará activa en estos dominios
 - **Sitios permitidos (whitelist)** — La extensión se desactivará completamente en estos dominios
 
-> 💡 **Consejo:** Si una web deja de funcionar correctamente (como Gmail o YouTube), añade su dominio a la lista de sitios permitidos.
+> 💡 **Consejo:** Si una web deja de funcionar correctamente, añade su dominio a la lista de sitios permitidos: se desactiva la red, el DOM y la capa MAIN para ese dominio.
 
 ---
 
@@ -82,7 +86,11 @@ Haz clic en el icono de **⚙️ ajustes** dentro del popup para abrir el panel 
 ```
 AdBlockNitro/
 ├── manifest.json              # Manifest V3
-├── rules.json                 # Reglas declarativas de red
+├── rules.json                 # Ruleset curado a mano (78 reglas)
+├── rules/
+│   ├── generated.json         # GENERADO desde EasyList + EasyPrivacy (no editar)
+│   ├── cosmetic.css           # GENERADO: ocultado cosmético conservador
+│   └── LISTS-NOTICE.md        # Atribución y licencia (CC BY-SA 3.0)
 ├── background.js              # Service worker: estado, modos, estadísticas, listas
 ├── content.js                 # Content script: limpieza del DOM
 ├── injected.js                # Script inyectado: neutralización de APIs
@@ -105,15 +113,18 @@ AdBlockNitro/
 
 ## 🔐 Permisos
 
-La extensión solo solicita los permisos mínimos necesarios:
+Permisos solicitados y por qué:
 
 | Permiso | Uso |
 |---|---|
 | `declarativeNetRequest` | Bloqueo de requests a dominios de publicidad |
 | `declarativeNetRequestWithHostAccess` | Acceso a hosts para reglas de red |
+| `scripting` | Registrar el script de mundo MAIN solo en los sitios donde debe bloquear |
+| `declarativeNetRequestFeedback` | Leer las reglas que han coincidido, para contar bloqueos reales |
 | `storage` | Almacenamiento de preferencias y estadísticas |
+| `host_permissions: <all_urls>` | Necesario para bloquear en cualquier web; también es lo que permite leer la URL de la pestaña activa |
 
-**No requiere** permisos de lectura de historial, cookies ni datos personales.
+**No requiere** permisos de historial ni de cookies, y no envía datos a ningún servidor. Requiere Chrome 111 o superior (`world: "MAIN"` en scripts registrados).
 
 ---
 
@@ -121,7 +132,7 @@ La extensión solo solicita los permisos mínimos necesarios:
 
 | Problema | Solución |
 |---|---|
-| Gmail / YouTube no funcionan correctamente | Añade `gmail.com` o `youtube.com` a la lista de **Sitios permitidos** en el panel de configuración |
+| Una web concreta no funciona (login social, captcha, reproductor) | Añádela a **Sitios permitidos**: la extensión deja de actuar en ese dominio (red + DOM + MAIN) |
 | El toggle de activación no hace nada | Recarga la página activa después de cambiar el estado |
 | No se bloquean ciertos anuncios | Cambia al modo **Estricto** o añade el dominio a la **blacklist** |
 

@@ -1,296 +1,365 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.0.0                                          ║
- * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
+ * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
- * ║  Licensed under the AdBlockNitro License Agreement.          ║
+ * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
+ * ║  Licensed under the AdBlockNitro License Agreement.           ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-// AdBlockNitro v1.0.0 — Injected Script
-// Neutraliza APIs de publicidad antes de que los scripts del sitio las usen
+// AdBlockNitro — Capa 3: neutralización de APIs de publicidad y seguimiento.
+//
+// IMPORTANTE: este archivo se ejecuta en el mundo MAIN de la página. Lo registra el
+// service worker con chrome.scripting.registerContentScripts({ world: 'MAIN' }) y solo
+// mientras el bloqueo está activo para ese sitio: las excepciones por dominio se aplican
+// con excludeMatches, así que aquí nunca hay que "preguntar" si toca bloquear.
+// Si se declarara como content script normal correría en un mundo aislado y NINGUNO de
+// estos parches afectaría a la página (docs/LESSONS.md L-01).
+//
+// Lo que NO se toca a propósito (docs/LESSONS.md L-05):
+//   · captchas: grecaptcha, hcaptcha, turnstile  → rompen logins y formularios
+//   · consentimiento: __tcfapi, __gpp, Cookiebot, UC_UI, _sp_ → los gestiona el CMP del sitio
 
-(function() {
+(function () {
     'use strict';
 
-    function safeAssign(obj, prop, value) {
-        try {
-            obj[prop] = value;
-        } catch (e) {
-            try {
-                Object.defineProperty(obj, prop, {
-                    value: value,
-                    configurable: true,
-                    writable: true
-                });
-            } catch (e2) {
-                console.warn('[AdBlockNitro] No se pudo sobrescribir ' + prop + ':', e2.message);
-            }
-        }
-    }
-
-    function safeDefine(obj, prop, descriptor) {
-        try {
-            Object.defineProperty(obj, prop, descriptor);
-        } catch (e) {
-            console.warn('[AdBlockNitro] No se pudo redefinir ' + prop + ':', e.message);
-        }
-    }
-
-    function noop() { return 0; }
-    function noopFn() {}
+    function noop() {}
+    function noopZero() { return 0; }
+    function noopTrue() { return true; }
     function noopPromise() { return Promise.resolve(); }
     function noopPromiseNull() { return Promise.resolve(null); }
     function noopPromiseArr() { return Promise.resolve([]); }
-    function noopPromiseObj() { return Promise.resolve({ id: 'blocked', version: 'blocked' }); }
+    function noopPromiseObject() { return Promise.resolve({ id: 'blocked', version: 'blocked' }); }
 
-    // === GOOGLE PUBLISHER TAG ===
+    /** Asigna un global sin romper si es de solo lectura. */
+    function setGlobal(name, value) {
+        try {
+            window[name] = value;
+        } catch (e) {
+            try {
+                Object.defineProperty(window, name, {
+                    value: value,
+                    configurable: true,
+                    writable: true,
+                });
+            } catch (e2) { /* página hostil: se ignora */ }
+        }
+    }
+
+    /** Convierte un global en cola (array con push no-op) y devuelve ese array. */
+    function queueGlobal(name) {
+        var queue;
+        try {
+            queue = Array.isArray(window[name]) ? window[name] : [];
+        } catch (e) {
+            queue = [];
+        }
+        try {
+            queue.push = noop;
+        } catch (e) { /* noop */ }
+        setGlobal(name, queue);
+        return queue;
+    }
+
+    /** Devuelve el objeto global existente o crea uno vacío. */
+    function existingGlobal(name) {
+        var value;
+        try {
+            value = window[name];
+        } catch (e) {
+            value = undefined;
+        }
+        if (!value || typeof value !== 'object') {
+            value = {};
+            setGlobal(name, value);
+        }
+        return value;
+    }
+
+    /** Sustituye métodos de un objeto existente sin borrar el resto de su API. */
+    function stubMethods(target, methodNames) {
+        if (!target || typeof target !== 'object') return;
+        for (var i = 0; i < methodNames.length; i++) {
+            var method = methodNames[i];
+            try {
+                target[method] = noop;
+            } catch (e) { /* noop */ }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // Google Publisher Tag (GPT)
+    // ─────────────────────────────────────────────────────────────
     try {
-        window.googletag = window.googletag || { cmd: [] };
-        window.googletag.cmd.push = noop;
-        window.googletag.pubads = function() {
+        var gpt = existingGlobal('googletag');
+        if (Array.isArray(gpt.cmd)) gpt.cmd.push = noop;
+        else gpt.cmd = { push: noop };
+
+        var slotStub = function () {
+            var slot = {
+                addService: function () { return slot; },
+                setTargeting: function () { return slot; },
+                clearTargeting: function () { return slot; },
+                setCategoryExclusion: function () { return slot; },
+                clearCategoryExclusions: function () { return slot; },
+                setCollapseEmptyDiv: function () { return slot; },
+                setForceSafeFrame: function () { return slot; },
+                getSlotElementId: function () { return ''; },
+            };
+            return slot;
+        };
+
+        gpt.pubads = function () {
             return {
-                refresh: noopFn, display: noopFn, collapseEmptyDivs: noopFn,
-                enableSingleRequest: noopFn, setTargeting: noopFn, clearTargeting: noopFn,
-                setCategoryExclusion: noopFn, clearCategoryExclusions: noopFn,
-                setCookieOptions: noopFn, setTagForChildDirectedTreatment: noopFn,
-                clearTagForChildDirectedTreatment: noopFn, setVideoContent: noopFn,
-                setForceSafeFrame: noopFn, setSafeFrameConfig: noopFn
+                refresh: noop,
+                display: noop,
+                collapseEmptyDivs: noop,
+                enableSingleRequest: noop,
+                setTargeting: noop,
+                clearTargeting: noop,
+                setCategoryExclusion: noop,
+                clearCategoryExclusions: noop,
+                setCookieOptions: noop,
+                setTagForChildDirectedTreatment: noop,
+                clearTagForChildDirectedTreatment: noop,
+                setVideoContent: noop,
+                setForceSafeFrame: noop,
+                setSafeFrameConfig: noop,
+                addEventListener: noop,
+                getSlots: function () { return []; },
             };
         };
-        window.googletag.enableServices = noopFn;
-        window.googletag.defineSlot = function() {
-            return {
-                addService: function(){ return this; }, setTargeting: function(){ return this; },
-                clearTargeting: function(){ return this; }, setCategoryExclusion: function(){ return this; },
-                clearCategoryExclusions: function(){ return this; }, setCollapseEmptyDiv: function(){ return this; },
-                setForceSafeFrame: function(){ return this; }
-            };
+        gpt.enableServices = noop;
+        gpt.defineSlot = slotStub;
+        gpt.defineOutOfPageSlot = slotStub;
+        gpt.defineUnit = slotStub;
+        gpt.destroySlots = noopTrue;
+        gpt.display = noop;
+        gpt.companionAds = function () { return { setRefreshUnfilledSlots: noop }; };
+        gpt.sizeMapping = function () {
+            return { addSize: function () { return this; }, build: function () { return []; } };
         };
-        window.googletag.defineOutOfPageSlot = window.googletag.defineSlot;
-        window.googletag.defineUnit = window.googletag.defineSlot;
-        window.googletag.destroySlots = function() { return true; };
-        window.googletag.display = noopFn;
-        window.googletag.companionAds = function() { return { setRefreshUnfilledSlots: noopFn }; };
-        window.googletag.sizeMapping = function() { return { addSize: function(){ return this; }, build: function(){ return []; } }; };
-    } catch (e) { console.warn('[AdBlockNitro] googletag:', e.message); }
+        gpt.apiReady = true;
+        gpt.pubadsReady = true;
+    } catch (e) { /* noop */ }
 
-    // === GOOGLE FUNDING CHOICES ===
+    // ─────────────────────────────────────────────────────────────
+    // Google Funding Choices (muro de consentimiento de AdSense)
+    // ─────────────────────────────────────────────────────────────
     try {
-        safeAssign(window, 'googlefc', window.googlefc || {});
-        window.googlefc.callbackQueue = window.googlefc.callbackQueue || [];
-        window.googlefc.callbackQueue.push = noop;
-        window.googlefc.getConsentStatus = function() { return 2; };
-        window.googlefc.getConsentedProviderIds = function() { return []; };
-        window.googlefc.getInitialConsentStatus = function() { return 2; };
-        window.googlefc.getUpdateConsentStatus = function() { return 2; };
-        window.googlefc.showRevocationMessage = noopFn;
-    } catch (e) { console.warn('[AdBlockNitro] googlefc:', e.message); }
+        var fc = existingGlobal('googlefc');
+        if (Array.isArray(fc.callbackQueue)) fc.callbackQueue.push = noop;
+        else fc.callbackQueue = { push: noop };
+        fc.getConsentStatus = function () { return 2; };
+        fc.getConsentedProviderIds = function () { return []; };
+        fc.getInitialConsentStatus = function () { return 2; };
+        fc.getUpdateConsentStatus = function () { return 2; };
+        fc.showRevocationMessage = noop;
+    } catch (e) { /* noop */ }
 
-    // === GTAG / GA / DATALAYER ===
+    // ─────────────────────────────────────────────────────────────
+    // Analítica y píxeles de terceros
+    // ─────────────────────────────────────────────────────────────
     try {
-        safeAssign(window, 'gtag', noopFn);
-        safeAssign(window, 'dataLayer', window.dataLayer || []);
-        window.dataLayer.push = noop;
-        safeAssign(window, 'ga', noopFn);
-        safeAssign(window, 'GoogleAnalyticsObject', 'ga');
-    } catch (e) { console.warn('[AdBlockNitro] gtag/ga:', e.message); }
+        setGlobal('gtag', noop);
+        queueGlobal('dataLayer');
+        setGlobal('ga', noop);
+        setGlobal('GoogleAnalyticsObject', 'ga');
+    } catch (e) { /* noop */ }
 
-    // === FACEBOOK PIXEL ===
-    try { safeAssign(window, 'fbq', noopFn); safeAssign(window, '_fbq', window.fbq); safeAssign(window, 'facebookPixel', noopFn); } catch (e) {}
-
-    // === TWITTER PIXEL ===
-    try { safeAssign(window, 'twq', noopFn); safeAssign(window, 'twitterPixel', noopFn); } catch (e) {}
-
-    // === MICROSOFT BING (UET) ===
-    try { safeAssign(window, 'uetq', { push: noopFn }); } catch (e) {}
-
-    // === LINKEDIN INSIGHT ===
-    try { safeAssign(window, '_linkedin_data_partner_ids', []); safeAssign(window, 'lintrk', noopFn); } catch (e) {}
-
-    // === PINTEREST TAG ===
-    try { safeAssign(window, 'pintrk', noopFn); } catch (e) {}
-
-    // === TIKTOK PIXEL ===
-    try { safeAssign(window, 'ttq', noopFn); } catch (e) {}
-
-    // === SNAPCHAT PIXEL ===
-    try { safeAssign(window, 'snaptr', noopFn); } catch (e) {}
-
-    // === REDDIT PIXEL ===
-    try { safeAssign(window, 'rdt', noopFn); } catch (e) {}
-
-    // === CRITEO ===
-    try { safeAssign(window, 'criteo_q', []); window.criteo_q.push = noop; } catch (e) {}
-
-    // === OUTBRAIN ===
-    try { safeAssign(window, 'OutbrainPermaConf', {}); safeAssign(window, 'OB_releaseVer', noopFn); } catch (e) {}
-
-    // === TABOOLA ===
-    try { safeAssign(window, '_taboola', []); window._taboola.push = noop; } catch (e) {}
-
-    // === MGID ===
-    try { safeAssign(window, 'MGIDWidget', noopFn); } catch (e) {}
-
-    // === ADROLL ===
-    try { safeAssign(window, 'adroll_adv_id', ''); safeAssign(window, 'adroll_pix_id', ''); safeAssign(window, '__adroll_loaded', true); } catch (e) {}
-
-    // === AMAZON ASSOCIATES ===
-    try { safeAssign(window, 'amzn_assoc_placement', ''); safeAssign(window, 'amzn_assoc_tracking_id', ''); } catch (e) {}
-
-    // === GOOGLE ADSENSE ===
+    try { setGlobal('fbq', noop); setGlobal('_fbq', noop); setGlobal('facebookPixel', noop); } catch (e) {}
+    try { setGlobal('twq', noop); } catch (e) {}
+    try { setGlobal('uetq', { push: noop }); } catch (e) {}
+    try { setGlobal('_linkedin_data_partner_ids', []); setGlobal('lintrk', noop); } catch (e) {}
+    try { setGlobal('pintrk', noop); } catch (e) {}
+    try { setGlobal('ttq', noop); } catch (e) {}
+    try { setGlobal('snaptr', noop); } catch (e) {}
+    try { setGlobal('rdt', noop); } catch (e) {}
+    try { queueGlobal('criteo_q'); } catch (e) {}
+    try { setGlobal('OutbrainPermaConf', {}); } catch (e) {}
+    try { queueGlobal('_taboola'); } catch (e) {}
+    try { setGlobal('MGIDWidget', noop); } catch (e) {}
     try {
-        safeAssign(window, 'adsbygoogle', []);
-        window.adsbygoogle.push = noop;
-        window.adsbygoogle.loaded = true;
-        window.adsbygoogle.cmd = window.adsbygoogle.cmd || [];
-        window.adsbygoogle.cmd.push = noop;
-    } catch (e) { console.warn('[AdBlockNitro] adsbygoogle:', e.message); }
+        setGlobal('adroll_adv_id', '');
+        setGlobal('adroll_pix_id', '');
+        setGlobal('__adroll_loaded', true);
+        queueGlobal('adroll');
+    } catch (e) {}
+    try { setGlobal('amzn_assoc_placement', ''); setGlobal('amzn_assoc_tracking_id', ''); } catch (e) {}
 
-    // === PREBID ===
+    try { setGlobal('hj', noop); setGlobal('_hjSettings', { hjid: 0, hjsv: 0 }); } catch (e) {}
     try {
-        safeAssign(window, 'pbjs', {});
-        window.pbjs.que = window.pbjs.que || [];
-        window.pbjs.que.push = noop;
-        window.pbjs.requestBids = noopFn;
-        window.pbjs.setConfig = noopFn;
-        window.pbjs.addAdUnits = noopFn;
+        setGlobal('mixpanel', {
+            track: noop, identify: noop, register: noop, reset: noop, opt_out_tracking: noop,
+            people: { set: noop, track: noop, increment: noop },
+        });
+    } catch (e) {}
+    try {
+        setGlobal('analytics', {
+            track: noop, page: noop, identify: noop, group: noop, alias: noop,
+            ready: noop, on: noop, once: noop, off: noop, load: noop,
+        });
+    } catch (e) {}
+    try {
+        setGlobal('amplitude', {
+            getInstance: function () {
+                return { init: noop, logEvent: noop, setUserId: noop, setUserProperties: noop, setOptOut: noop };
+            },
+        });
+    } catch (e) {}
+    try { setGlobal('heap', { track: noop, identify: noop, addUserProperties: noop }); } catch (e) {}
+    try { queueGlobal('_paq'); setGlobal('Matomo', {}); setGlobal('Piwik', {}); } catch (e) {}
+    try { queueGlobal('_qevents'); setGlobal('__qc', noop); } catch (e) {}
+    try { queueGlobal('_comscore'); setGlobal('COMSCORE', { beacon: noop }); } catch (e) {}
+
+    // ─────────────────────────────────────────────────────────────
+    // Verificación de anuncios (viewability / fraude)
+    // ─────────────────────────────────────────────────────────────
+    try { setGlobal('moatApi', { dispatchEvent: noop }); } catch (e) {}
+    try { setGlobal('dvObj', { publish: noop }); } catch (e) {}
+
+    // ─────────────────────────────────────────────────────────────
+    // Google AdSense
+    // ─────────────────────────────────────────────────────────────
+    try {
+        var adsbygoogle = queueGlobal('adsbygoogle');
+        try {
+            adsbygoogle.loaded = true;
+            adsbygoogle.cmd = adsbygoogle.cmd || [];
+            adsbygoogle.cmd.push = noop;
+        } catch (e) { /* noop */ }
+    } catch (e) { /* noop */ }
+
+    // ─────────────────────────────────────────────────────────────
+    // Subastas y SSP/DSP
+    // ─────────────────────────────────────────────────────────────
+    try {
+        var pbjs = existingGlobal('pbjs');
+        if (Array.isArray(pbjs.que)) pbjs.que.push = noop;
+        else pbjs.que = { push: noop };
+        pbjs.requestBids = noop;
+        pbjs.setConfig = noop;
+        pbjs.addAdUnits = noop;
+        pbjs.mergeBidderConfig = noop;
+    } catch (e) { /* noop */ }
+
+    try {
+        setGlobal('SmartAdServerAjax', noop);
+        var sas = existingGlobal('sas');
+        if (Array.isArray(sas.cmd)) sas.cmd.push = noop;
+        sas.call = noop;
+        sas.render = noop;
+        sas.setup = noop;
     } catch (e) {}
 
-    // === HOTJAR ===
-    try { safeAssign(window, 'hj', noopFn); safeAssign(window, '_hjSettings', { hjid: 0, hjsv: 0 }); } catch (e) {}
-
-    // === MIXPANEL ===
-    try { safeAssign(window, 'mixpanel', { track: noopFn, identify: noopFn, people: { set: noopFn, track: noopFn } }); } catch (e) {}
-
-    // === SEGMENT ===
-    try { safeAssign(window, 'analytics', { track: noopFn, page: noopFn, identify: noopFn, group: noopFn, alias: noopFn, ready: noopFn, on: noopFn, once: noopFn, off: noopFn }); } catch (e) {}
-
-    // === AMPLITUDE ===
     try {
-        safeAssign(window, 'amplitude', {
-            getInstance: function() {
-                return { init: noopFn, logEvent: noopFn, setUserId: noopFn, setUserProperties: noopFn, setOptOut: noopFn };
-            }
+        var apntag = existingGlobal('apntag');
+        if (Array.isArray(apntag.anq)) apntag.anq.push = noop;
+        apntag.loadTags = noop;
+        apntag.showTag = noop;
+        apntag.refresh = noop;
+    } catch (e) {}
+
+    try {
+        var rubicon = existingGlobal('rubicontag');
+        if (Array.isArray(rubicon.cmd)) rubicon.cmd.push = noop;
+        rubicon.run = noop;
+    } catch (e) {}
+
+    try {
+        var medianet = existingGlobal('medianet');
+        if (Array.isArray(medianet.cmd)) medianet.cmd.push = noop;
+        medianet.versionId = '';
+        medianet.crid = '';
+        medianet.chnm = '';
+    } catch (e) {}
+
+    try {
+        queueGlobal('OX_dfp_ads');
+        setGlobal('OX_dfp_options', {});
+        queueGlobal('OX_ads');
+    } catch (e) {}
+
+    try {
+        setGlobal('ezstandalone', {
+            define: function () { return { render: noop }; },
+            enabled: false,
+            cmd: { push: noop },
         });
     } catch (e) {}
 
-    // === HEAP ===
-    try { safeAssign(window, 'heap', { track: noopFn, identify: noopFn }); } catch (e) {}
-
-    // === MATOMO / PIWIK ===
-    try { safeAssign(window, '_paq', []); window._paq.push = noop; safeAssign(window, 'Matomo', {}); safeAssign(window, 'Piwik', {}); } catch (e) {}
-
-    // === Quantcast ===
-    try { safeAssign(window, '_qevents', []); window._qevents.push = noop; safeAssign(window, '__qc', noopFn); } catch (e) {}
-
-    // === Comscore ===
-    try { safeAssign(window, '_comscore', []); window._comscore.push = noop; safeAssign(window, 'COMSCORE', { beacon: noopFn }); } catch (e) {}
-
-    // === Moat ===
-    try { safeAssign(window, 'moatApi', { dispatchEvent: noopFn }); } catch (e) {}
-
-    // === DoubleVerify ===
-    try { safeAssign(window, 'dvObj', { publish: noopFn }); } catch (e) {}
-
-    // === SmartAdServer ===
-    try { safeAssign(window, 'SmartAdServerAjax', noopFn); safeAssign(window, 'sas', { cmd: [], call: noopFn, render: noopFn, setup: noopFn }); window.sas.cmd.push = noop; } catch (e) {}
-
-    // === AppNexus ===
-    try { safeAssign(window, 'apntag', { anq: [], loadTags: noopFn, showTag: noopFn }); window.apntag.anq.push = noop; } catch (e) {}
-
-    // === Rubicon ===
-    try { safeAssign(window, 'rubicontag', { cmd: [], run: noopFn }); window.rubicontag.cmd.push = noop; } catch (e) {}
-
-    // === Media.net ===
-    try { safeAssign(window, 'medianet', { cmd: [], versionId: '', crid: '', chnm: '' }); window.medianet.cmd.push = noop; } catch (e) {}
-
-    // === OpenX ===
-    try { safeAssign(window, 'OX_dfp_ads', []); safeAssign(window, 'OX_dfp_options', {}); safeAssign(window, 'OX_ads', []); window.OX_ads.push = noop; } catch (e) {}
-
-    // === Ezoic ===
-    try { safeAssign(window, 'ezstandalone', { define: function() { return { render: noopFn }; }, enabled: false }); } catch (e) {}
-
-    // === Mediavine ===
-    try { safeAssign(window, 'mediavine', { cmd: [] }); window.mediavine.cmd.push = noop; } catch (e) {}
-
-    // === AdThrive ===
-    try { safeAssign(window, 'adthrive', { cmd: [], host: '', conf: {} }); window.adthrive.cmd.push = noop; } catch (e) {}
-
-    // === NitroPay ===
-    try { safeAssign(window, 'nitroAds', { createAd: noopFn, addUserToken: noopFn }); } catch (e) {}
-
-    // === Admiral ===
-    try { safeAssign(window, 'admiral', noopFn); safeAssign(window, 'admiral', { d: [] }); if (window.admiral.d) window.admiral.d.push = noop; } catch (e) {}
-
-    // === FingerprintJS ===
+    try { var mv = existingGlobal('mediavine'); if (Array.isArray(mv.cmd)) mv.cmd.push = noop; } catch (e) {}
+    try { var at = existingGlobal('adthrive'); if (Array.isArray(at.cmd)) at.cmd.push = noop; } catch (e) {}
+    try { setGlobal('nitroAds', { createAd: noop, addUserToken: noop, queue: { push: noop } }); } catch (e) {}
     try {
-        safeAssign(window, 'FingerprintJS', {
-            load: function() { return Promise.resolve({ get: function() { return Promise.resolve({ visitorId: 'blocked' }); } }); }
+        var admiral = existingGlobal('admiral');
+        if (Array.isArray(admiral.d)) admiral.d.push = noop;
+        else admiral.d = { push: noop };
+    } catch (e) {}
+
+    // ─────────────────────────────────────────────────────────────
+    // Fingerprinting
+    // ─────────────────────────────────────────────────────────────
+    try {
+        setGlobal('FingerprintJS', {
+            load: function () {
+                return Promise.resolve({
+                    get: function () { return Promise.resolve({ visitorId: 'blocked' }); },
+                });
+            },
         });
     } catch (e) {}
 
-    // === Fingerprint2 ===
-    try { safeAssign(window, 'Fingerprint2', noopFn); window.Fingerprint2.get = function(cb) { if (cb) cb('blocked', []); }; } catch (e) {}
-
-    // === ClientJS ===
-    try { safeAssign(window, 'ClientJS', noopFn); window.ClientJS.prototype.getFingerprint = function() { return 'blocked'; }; } catch (e) {}
-
-    // === Cloudflare Turnstile ===
-    try { safeAssign(window, 'turnstile', { ready: function(cb) { if (cb) cb(); }, render: function() { return 'blocked'; }, reset: noopFn }); } catch (e) {}
-
-    // === hCaptcha ===
-    try { safeAssign(window, 'hcaptcha', { render: function() { return 'blocked'; }, execute: function() { return Promise.resolve('blocked'); }, reset: noopFn }); } catch (e) {}
-
-    // === reCAPTCHA ===
-    try { safeAssign(window, 'grecaptcha', { ready: function(cb) { if (cb) cb(); }, render: function() { return 'blocked'; }, execute: function() { return Promise.resolve('blocked'); }, reset: noopFn }); } catch (e) {}
-
-    // === Cookiebot ===
-    try { safeAssign(window, 'Cookiebot', { show: noopFn, hide: noopFn, consent: { stamp: 'blocked', necessary: true, preferences: false, statistics: false, marketing: false }, dialog: { visible: false } }); } catch (e) {}
-
-    // === CookieYes ===
-    try { safeAssign(window, 'cookieyes', {}); } catch (e) {}
-
-    // === Usercentrics ===
-    try { safeAssign(window, 'UC_UI', { showSecondLayer: noopFn, isInitialized: function() { return true; } }); } catch (e) {}
-
-    // === Sourcepoint ===
-    try { safeAssign(window, '_sp_', { config: { accountId: 0 }, loadPrivacyManagerModal: noopFn }); } catch (e) {}
-
-    // === TCF API ===
-    try { safeAssign(window, '__tcfapi', noopFn); } catch (e) {}
-    try { safeAssign(window, '__gpp', noopFn); } catch (e) {}
-
-    // === Topics API ===
-    try { if ('browsingTopics' in Document.prototype) { Document.prototype.browsingTopics = noopPromiseArr; } } catch (e) {}
-
-    // === FLoC ===
-    try { if ('interestCohort' in Document.prototype) { Document.prototype.interestCohort = noopPromiseObj; } } catch (e) {}
-
-    // === Attribution Reporting API ===
-    try { if ('attributionReporting' in HTMLAnchorElement.prototype) { safeDefine(HTMLAnchorElement.prototype, 'attributionReporting', { get: function() { return {}; }, set: noopFn, configurable: true }); } } catch (e) {}
-
-    // === Shared Storage API ===
     try {
-        if ('sharedStorage' in window) {
-            safeAssign(window, 'sharedStorage', {
-                run: noopPromise, selectURL: function() { return Promise.resolve(0); },
-                set: noopPromise, append: noopPromise, clear: noopPromise
+        setGlobal('Fingerprint2', { get: function (cb) { if (typeof cb === 'function') cb('blocked', []); } });
+    } catch (e) {}
+
+    try {
+        var ClientJS = function () {};
+        ClientJS.prototype.getFingerprint = function () { return 'blocked'; };
+        ClientJS.prototype.getBrowserData = function () { return {}; };
+        setGlobal('ClientJS', ClientJS);
+    } catch (e) {}
+
+    // ─────────────────────────────────────────────────────────────
+    // APIs de privacidad del navegador
+    // ─────────────────────────────────────────────────────────────
+    try { if ('browsingTopics' in Document.prototype) Document.prototype.browsingTopics = noopPromiseArr; } catch (e) {}
+    try { if ('getTopics' in Document.prototype) Document.prototype.getTopics = noopPromiseArr; } catch (e) {}
+    try { if ('interestCohort' in Document.prototype) Document.prototype.interestCohort = noopPromiseObject; } catch (e) {}
+    try {
+        if ('attributionReporting' in HTMLAnchorElement.prototype) {
+            Object.defineProperty(HTMLAnchorElement.prototype, 'attributionReporting', {
+                get: function () { return {}; },
+                set: noop,
+                configurable: true,
             });
         }
-    } catch (e) { console.warn('[AdBlockNitro] sharedStorage:', e.message); }
-
-    // === Protected Audience API (FLEDGE) ===
-    try {
-        if ('joinAdInterestGroup' in navigator) { navigator.joinAdInterestGroup = noopPromise; }
-        if ('leaveAdInterestGroup' in navigator) { navigator.leaveAdInterestGroup = noopPromise; }
-        if ('runAdAuction' in navigator) { navigator.runAdAuction = noopPromiseNull; }
     } catch (e) {}
+    try {
+        if ('sharedStorage' in window) {
+            setGlobal('sharedStorage', {
+                run: noopPromise,
+                selectURL: function () { return Promise.resolve(0); },
+                set: noopPromise,
+                append: noopPromise,
+                clear: noopPromise,
+                delete: noopPromise,
+                worklet: noopPromise,
+            });
+        }
+    } catch (e) {}
+    try {
+        if ('joinAdInterestGroup' in navigator) navigator.joinAdInterestGroup = noopPromise;
+        if ('leaveAdInterestGroup' in navigator) navigator.leaveAdInterestGroup = noopPromise;
+        if ('runAdAuction' in navigator) navigator.runAdAuction = noopPromiseNull;
+        if ('updateAdInterestGroups' in navigator) navigator.updateAdInterestGroups = noop;
+    } catch (e) {}
+    try { if ('getInterestGroupAdAuctionData' in navigator) navigator.getInterestGroupAdAuctionData = noopPromiseNull; } catch (e) {}
 
-    // === Ad Topics API ===
-    try { if ('getTopics' in Document.prototype) { Document.prototype.getTopics = noopPromiseArr; } } catch (e) {}
-
-    console.log('[AdBlockNitro] Injected script active — All ad APIs neutralized');
+    try {
+        console.debug('[AdBlockNitro] capa MAIN activa (APIs de publicidad neutralizadas)');
+    } catch (e) { /* noop */ }
 })();

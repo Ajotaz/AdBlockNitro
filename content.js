@@ -1,36 +1,43 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.0.0                                          ║
- * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
+ * ║  AdBlockNitro v1.1.0                                          ║
+ * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
- * ║  Licensed under the AdBlockNitro License Agreement.          ║
+ * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
+ * ║  Licensed under the AdBlockNitro License Agreement.           ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-(function() {
+// AdBlockNitro — Capa 2: limpieza del DOM.
+//
+// Qué hace:
+//   · Elimina contenedores de anuncios por selector y por dominio de origen.
+//   · Observa inserciones nuevas y las procesa sin re-escanear toda la página.
+//   · Aplica (solo si el usuario lo pide) el CSS que oculta banners de cookies.
+//   · Reporta a background los bloqueos para las estadísticas.
+//
+// Qué NO hace (a propósito):
+//   · No parchea Element.prototype ni window: en un content script eso vive en un mundo
+//     aislado y no afecta a la página (docs/LESSONS.md L-01). Usa injected.js (MAIN).
+//   · No inyecta CSS por fetch: inject.css se declara en el manifest (L-14).
+//   · No modifica whitelist/blacklist como efecto colateral (L-06).
+
+(function () {
     'use strict';
 
     const CONFIG = {
         debug: false,
-        checkInterval: 500,
-        maxRetries: 10,
-        retryDelay: 1000,
+        baseInterval: 700,
+        maxInterval: 15000,
+        maxEmptyPasses: 12,
+        statsFlushDelay: 1200,
     };
 
-    let currentMode = 'strict';
-    let siteMode = 'default';
-    let isEnabled = true;
-    let isWhitelisted = false;
-    let isBlacklisted = false;
-    let blocklistMode = false;
-    let blockingActive = false;
-    let stateLoaded = false;
+    const CONSENT_ATTR = 'data-abn-consent';
 
-    let sessionAdsBlocked = 0;
-    let sessionDomainsBlocked = new Set();
-
+    // Dominios de publicidad/analítica. NO incluir CDNs compartidos (gstatic, cdnjs,
+    // cloudflare…): rompen webs normales (docs/LESSONS.md L-04).
     const AD_DOMAINS = [
         'googleadservices.com', 'googlesyndication.com', 'doubleclick.net',
         'googletagmanager.com', 'googletagservices.com', 'amazon-adsystem.com',
@@ -38,24 +45,24 @@
         'rubiconproject.com', 'casalemedia.com', 'adsrvr.org', 'advertising.com',
         'adsymptotic.com', 'adsafeprotected.com', 'moatads.com',
         'scorecardresearch.com', 'quantserve.com', 'media.net', 'yieldmo.com',
-        'facebook.com/tr', 'analytics.twitter.com', 'bat.bing.com',
+        'analytics.twitter.com', 'bat.bing.com',
         'ads.yahoo.com', 'advertising.yahoo.com', 'adsystem.yahoo.com',
         'outbrain.com', 'taboola.com', 'revcontent.com', 'mgid.com',
         'adform.net', 'adroll.com', 'sharethrough.com', 'teads.tv',
         'spotxchange.com', 'smartadserver.com', 'iasds.net', 'doubleverify.com',
-        'gstatic.com', 'fundingchoicesmessages.google.com', 'consentmanager.net',
-        'appconsent.net', 'userconsent.org', 'id5-sync.com', 'eids.eu',
-        'tag.aticdn.net', 'cdn.prebid.org', 'prebid-server.rubiconproject.com',
-        'prebid.media.net', 'eus.rubiconproject.com', 'fastlane.rubiconproject.com',
-        'hb.pubmatic.com', 'showads.pubmatic.com', 'secure.adnxs.com',
-        'ib.adnxs.com', 'adservetx.media.net', 'contextual.media.net',
+        'fundingchoicesmessages.google.com', 'tag.aticdn.net',
+        'cdn.prebid.org', 'prebid-server.rubiconproject.com', 'prebid.media.net',
+        'eus.rubiconproject.com', 'fastlane.rubiconproject.com',
+        'hb.pubmatic.com', 'showads.pubmatic.com', 'ib.adnxs.com',
         'bidder.criteo.com', 'static.criteo.net', 'hb.yieldmo.com',
-        'cdn.yieldmo.com', 'hb.yahoo.net', 'platform.twitter.com',
-        'connect.facebook.net', 'aax.amazon-adsystem.com', 's.amazon-adsystem.com',
-        'c.amazon-adsystem.com', 'adsystem.amazon.com', 'partner.googleadservices.com',
-        'pagead2.googlesyndication.com', 'adservice.google.com', 'tpc.googlesyndication.com',
-        'googleads.g.doubleclick.net', 'google-analytics.com',
-        'clients2.google.com', 'clients3.google.com', 'clients4.google.com', 'clients5.google.com',
+        'cdn.yieldmo.com', 'hb.yahoo.net', 'google-analytics.com',
+    ];
+
+    const RELAXED_DOMAINS = [
+        'googleadservices.com', 'googlesyndication.com', 'doubleclick.net',
+        'googletagmanager.com', 'googletagservices.com', 'amazon-adsystem.com',
+        'adnxs.com', 'criteo.com', 'criteo.net', 'pubmatic.com', 'openx.net',
+        'rubiconproject.com',
     ];
 
     const AD_SELECTORS = [
@@ -66,43 +73,74 @@
         'iframe[src*="googleadservices.com"]', 'iframe[src*="google.com/pagead"]',
         'iframe[src*="googletagservices.com"]', 'iframe[src*="amazon-adsystem.com"]',
         'iframe[src*="adnxs.com"]', 'iframe[src*="criteo.com"]',
-        'iframe[src*="criteo.net"]', 'iframe[src*="pubmatic.com"]',
-        'iframe[src*="openx.net"]', 'iframe[title="Advertisement"]',
+        'iframe[src*="pubmatic.com"]', 'iframe[src*="openx.net"]',
+        'iframe[src*="rubiconproject.com"]', 'iframe[title="Advertisement"]',
+        'iframe[src*="outbrain.com"]', 'iframe[src*="taboola.com"]',
+        'script[src*="googlesyndication.com"]', 'script[src*="doubleclick.net"]',
+        'script[src*="googleadservices.com"]', 'script[src*="amazon-adsystem.com"]',
         '#google_ads_frame', '#google_ads_frame1', '#google_ads_frame2',
         '#aswift_0', '#aswift_1', '#aswift_2', '#ad_iframe', '#mys-wrapper',
-        '[id*="google_ads"]:not([data-ved]):not(.g):not(.rg_i)', '[id*="__gtm"]',
+        '[id*="google_ads"]:not([data-ved]):not(.g):not(.rg_i)',
         '.ad-wrapper', '.ad-container', '.ad-unit', '.ad-slot',
-        '.ad-banner', '.ad-box', '.sponsored', '.sponsored-content',
-        '.promoted', '.promoted-content', '.native-ad', '.outbrain',
-        '.taboola', '.revcontent', '.mgid',
-        '#google_center_div', '#ad_unit', '#ads',
-        '.ad_container', '.google-ad', '.google-ad-container',
+        '.ad-banner', '.ad-box', '.sponsored-content',
+        '.native-ad', '.outbrain', '.taboola', '.revcontent', '.mgid',
+        '#google_center_div', '#ad_unit', '.ad_container', '.google-ad',
+        '.google-ad-container',
     ];
 
+    // Solo en modo estricto: rastreadores inline (no son anuncios visibles).
     const TRACKER_SELECTORS = [
-        '.fc-dialog-container', '.fc-consent-root', '.fc-dialog-overlay',
-        '#cookie-banner', '#cookie-consent', '.cc-banner', '.cc-window',
-        '.cookie-notice', '.cookie-banner', '.gdpr-banner', '.gdpr-notice',
-        '.onetrust-consent-sdk', '#onetrust-consent-sdk', '#onetrust-banner-sdk',
-        '.ot-sdk-show-settings', '.cookiebot', '#CybotCookiebotDialog',
-        '.CybotCookiebotDialog', '.usercentrics-root', '#usercentrics-root',
-        '.sourcepoint-modal', '#sourcepoint-modal',
+        '[id*="__gtm"]', 'img[src*="google-analytics.com"]',
+        'img[src*="facebook.com/tr"]', 'img[src*="scorecardresearch.com"]',
+        'img[src*="quantserve.com"]', 'img[src*="doubleclick.net"]',
     ];
 
+    // Contenido legítimo que nunca debe eliminarse (SERP de Google, miniaturas de vídeo).
     const PROTECTED_SELECTORS = [
-        '[data-ved]', '.rg_i', '.YQ4gaf', '.bRMDJf',
-        'img[src*="googleusercontent.com"]', 'img[src*="gstatic.com"]',
-        '.g', '.yuRUbf', '.LC20lb', '.VwiC3b',
-        '.ytd-video-renderer', '.ytd-thumbnail', '#thumbnail',
-        'img:not([src*="googlesyndication.com"]):not([src*="doubleclick.net"]):not([src*="googleadservices.com"])',
-    ];
+        '[data-ved]', '.rg_i', '.YQ4gaf', '.bRMDJf', '.yuRUbf', '.LC20lb',
+        '.VwiC3b', '.ytd-thumbnail', '#thumbnail', '[data-abn-keep]',
+    ].join(',');
 
-    const originalAppend = Element.prototype.appendChild;
-    const originalAppend2 = Element.prototype.append;
-    const originalInsertBefore = Element.prototype.insertBefore;
+    const state = {
+        enabled: true,
+        mode: 'strict',
+        siteMode: 'default',
+        isWhitelisted: false,
+        isBlacklisted: false,
+        blocklistMode: false,
+        blockConsent: false,
+        active: false,
+        ready: false,
+    };
+
+    const seenNodes = new WeakSet();
+    let selectorCache = { key: '', value: '' };
+    let observer = null;
+    let timer = null;
+    let interval = CONFIG.baseInterval;
+    let emptyPasses = 0;
+    let frameScheduled = false;
+
+    let pendingAds = 0;
+    let pendingDomains = new Set();
+    let statsTimer = null;
 
     function log(...args) {
-        if (CONFIG.debug) console.log('[AdBlockNitro]', ...args);
+        if (CONFIG.debug) console.debug('[AdBlockNitro]', ...args);
+    }
+
+    // ── Selectores ──────────────────────────────────────────────────────────
+
+    function activeSelectors() {
+        const key = state.mode;
+        if (selectorCache.key === key) return selectorCache.value;
+
+        const list = state.mode === 'relaxed'
+            ? AD_SELECTORS.filter((selector) => !/iframe\[src\*="(criteo|pubmatic|openx|rubiconproject|outbrain|taboola)/.test(selector))
+            : AD_SELECTORS.concat(TRACKER_SELECTORS);
+
+        selectorCache = { key, value: list.join(',') };
+        return selectorCache.value;
     }
 
     function isAdDomain(src) {
@@ -112,433 +150,324 @@
             const hostname = url.hostname.toLowerCase();
             if (!hostname || hostname === window.location.hostname.toLowerCase()) return false;
 
-            if (currentMode === 'relaxed') {
-                const basicAdDomains = [
-                    'googleadservices.com', 'googlesyndication.com', 'doubleclick.net',
-                    'googletagmanager.com', 'googletagservices.com', 'amazon-adsystem.com',
-                    'adnxs.com', 'criteo.com', 'criteo.net', 'pubmatic.com', 'openx.net', 'rubiconproject.com',
-                ];
-                return basicAdDomains.some(d => hostname === d || hostname.endsWith('.' + d));
-            }
-            return AD_DOMAINS.some(d => hostname === d || hostname.endsWith('.' + d));
-        } catch {
+            const list = state.mode === 'relaxed' ? RELAXED_DOMAINS : AD_DOMAINS;
+            return list.some((domain) => hostname === domain || hostname.endsWith('.' + domain));
+        } catch (e) {
             return false;
         }
     }
 
-    function getActiveSelectors() {
-        let selectors = [...AD_SELECTORS];
-        if (currentMode === 'strict') {
-            selectors = selectors.concat(TRACKER_SELECTORS);
+    function isProtected(el) {
+        if (!el || !el.tagName) return true;
+        if (el.tagName === 'IMG') {
+            return !isAdDomain(el.src || el.getAttribute('src') || '');
         }
-        return selectors;
+        try {
+            return !!el.closest(PROTECTED_SELECTORS);
+        } catch (e) {
+            return false;
+        }
     }
 
-    function isProtected(el) {
-        if (el.tagName === 'IMG') {
-            const src = el.src || '';
-            if (!isAdDomain(src)) return true;
+    // ── Limpieza ────────────────────────────────────────────────────────────
+
+    function removeNode(el) {
+        const parent = el.parentNode;
+        if (!parent) return false;
+        try {
+            parent.removeChild(el);
+            return true;
+        } catch (e) {
+            return false;
         }
-        for (const selector of PROTECTED_SELECTORS) {
-            try {
-                if (el.matches && el.matches(selector)) return true;
-                if (el.closest) {
-                    const ancestor = el.closest(selector);
-                    if (ancestor) return true;
-                }
-            } catch (e) {}
-        }
-        return false;
+    }
+
+    function trackDomain(src) {
+        if (!src) return;
+        try {
+            pendingDomains.add(new URL(src, window.location.href).hostname.toLowerCase());
+        } catch (e) { /* noop */ }
     }
 
     function killAds() {
-        if (!blockingActive) return 0;
+        if (!state.active) return 0;
+
         let removed = 0;
-        let blockedDomains = new Set();
-        const selectors = getActiveSelectors();
+        let nodes;
 
-        for (const selector of selectors) {
-            try {
-                const elements = document.querySelectorAll(selector);
-                for (const el of elements) {
-                    if (el && el.parentNode && !isProtected(el)) {
-                        el.remove();
-                        removed++;
-                    }
-                }
-            } catch (e) {}
+        try {
+            nodes = document.querySelectorAll(activeSelectors());
+        } catch (e) {
+            nodes = [];
         }
 
-        const iframes = document.querySelectorAll('iframe');
-        for (const iframe of iframes) {
-            if (isAdDomain(iframe.src) && !isProtected(iframe)) {
-                try {
-                    const u = new URL(iframe.src, window.location.href);
-                    blockedDomains.add(u.hostname.toLowerCase());
-                    sessionDomainsBlocked.add(u.hostname.toLowerCase());
-                } catch(e) {}
-                iframe.remove();
-                removed++;
-            }
+        for (const el of nodes) {
+            if (seenNodes.has(el)) continue;
+            seenNodes.add(el);
+            if (isProtected(el)) continue;
+            if (removeNode(el)) removed++;
         }
 
-        const scripts = document.querySelectorAll('script[src]');
-        for (const script of scripts) {
-            if (isAdDomain(script.src)) {
-                try {
-                    const u = new URL(script.src, window.location.href);
-                    blockedDomains.add(u.hostname.toLowerCase());
-                    sessionDomainsBlocked.add(u.hostname.toLowerCase());
-                } catch(e) {}
-                script.remove();
-                removed++;
-            }
+        // Medios con src de dominio publicitario: son pocos por página, se revisan aparte.
+        let media;
+        try {
+            media = document.querySelectorAll('iframe[src], script[src], embed[src], object[data]');
+        } catch (e) {
+            media = [];
+        }
+
+        for (const el of media) {
+            if (seenNodes.has(el)) continue;
+            const src = el.getAttribute('src') || el.getAttribute('data') || '';
+            if (!isAdDomain(src)) continue;
+            seenNodes.add(el);
+            trackDomain(src);
+            if (removeNode(el)) removed++;
         }
 
         if (removed > 0) {
-            log(`Eliminados ${removed} elementos`);
-            sessionAdsBlocked += removed;
-            try {
-                if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-                    chrome.runtime.sendMessage({
-                        action: 'updateStats',
-                        adsBlocked: removed,
-                        domainsBlocked: blockedDomains.size
-                    });
-                }
-            } catch (e) {}
+            pendingAds += removed;
+            scheduleStatsFlush();
+            log('eliminados', removed);
         }
         return removed;
     }
 
-    function disableAdsByGoogle() {
-        if (!blockingActive) return;
-        try {
-            Object.defineProperty(window, 'adsbygoogle', {
-                get: () => ({ push: () => {}, loaded: true, cmd: [] }),
-                set: () => {},
-                configurable: false
-            });
-        } catch (e) {}
-    }
-
-    function interceptAppendChild() {
-        if (!blockingActive) return;
-
-        function blockAdElement(child) {
-            try {
-                if (!child || child.nodeType !== Node.ELEMENT_NODE) return false;
-                if (isProtected(child)) return false;
-
-                const tag = child.tagName;
-                if (tag === 'IFRAME') {
-                    const src = child.src || '';
-                    if (isAdDomain(src) || child.id === 'google_esf') return true;
-                }
-                if (tag === 'SCRIPT') {
-                    const src = child.src || '';
-                    if (isAdDomain(src)) return true;
-                }
-                if (tag === 'IMG') {
-                    const src = child.src || '';
-                    if (isAdDomain(src)) return true;
-                    return false;
-                }
-
-                const selectors = getActiveSelectors();
-                for (const selector of selectors) {
-                    try {
-                        if (child.matches && child.matches(selector)) return true;
-                    } catch (e) {}
-                }
-            } catch (err) {
-                return false;
-            }
-            return false;
-        }
-
-        Element.prototype.appendChild = function(child) {
-            try {
-                if (blockAdElement(child)) return child;
-            } catch (e) {}
-            return originalAppend.call(this, child);
-        };
-
-        Element.prototype.append = function(...children) {
-            try {
-                const filtered = children.filter(c => !blockAdElement(c));
-                return originalAppend2.apply(this, filtered);
-            } catch (e) {
-                return originalAppend2.apply(this, children);
-            }
-        };
-
-        Element.prototype.insertBefore = function(newNode, referenceNode) {
-            try {
-                if (blockAdElement(newNode)) return newNode;
-            } catch (e) {}
-            return originalInsertBefore.call(this, newNode, referenceNode);
-        };
-    }
-
-    function restoreAppendChild() {
-        Element.prototype.appendChild = originalAppend;
-        Element.prototype.append = originalAppend2;
-        Element.prototype.insertBefore = originalInsertBefore;
-    }
-
-    let observer = null;
-
-    function setupMutationObserver() {
-        if (!window.MutationObserver || !blockingActive) return;
-
-        observer = new MutationObserver((mutations) => {
-            if (!blockingActive) return;
-            let hasAd = false;
-            const selectors = getActiveSelectors();
-
-            for (const mutation of mutations) {
-                for (const node of mutation.addedNodes) {
-                    if (node.nodeType === Node.ELEMENT_NODE) {
-                        if (isProtected(node)) continue;
-                        const el = node;
-                        for (const selector of selectors) {
-                            try {
-                                if (el.matches && el.matches(selector)) { hasAd = true; break; }
-                                if (el.querySelector) {
-                                    const children = el.querySelectorAll(selector);
-                                    if (children.length > 0) { hasAd = true; break; }
-                                }
-                            } catch (e) {}
-                        }
-                        if (el.tagName === 'IFRAME' && isAdDomain(el.src)) hasAd = true;
-                        if (hasAd) break;
-                    }
-                }
-                if (hasAd) break;
-            }
-
-            if (hasAd) {
-                requestAnimationFrame(() => killAds());
+    function scheduleFrame() {
+        if (frameScheduled || !state.active) return;
+        frameScheduled = true;
+        requestAnimationFrame(() => {
+            frameScheduled = false;
+            const removed = killAds();
+            if (removed > 0) {
+                emptyPasses = 0;
+                interval = CONFIG.baseInterval;
+                schedulePass(CONFIG.baseInterval);
             }
         });
-
-        function startObserving() {
-            if (document.body) {
-                observer.observe(document.body, { childList: true, subtree: true });
-            } else {
-                setTimeout(startObserving, 100);
-            }
-        }
-        startObserving();
     }
 
-    function disconnectObserver() {
+    function schedulePass(delay) {
+        if (!state.active) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            const removed = killAds();
+            if (removed > 0) {
+                emptyPasses = 0;
+                interval = CONFIG.baseInterval;
+            } else {
+                emptyPasses += 1;
+                interval = Math.min(CONFIG.maxInterval, Math.round(interval * 1.6));
+            }
+            if (emptyPasses < CONFIG.maxEmptyPasses) schedulePass(interval);
+        }, delay);
+    }
+
+    function stopPasses() {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+        emptyPasses = 0;
+        interval = CONFIG.baseInterval;
+    }
+
+    // ── Observador de mutaciones ────────────────────────────────────────────
+
+    function onMutations(mutations) {
+        if (!state.active) return;
+        const selector = activeSelectors();
+
+        for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
+                if (node.nodeType !== Node.ELEMENT_NODE) continue;
+                if (seenNodes.has(node)) continue;
+
+                let hit = false;
+                try {
+                    hit = node.matches(selector);
+                } catch (e) { /* selector inválido en este contexto */ }
+
+                if (!hit && node.querySelector) {
+                    try {
+                        hit = node.querySelector(selector) !== null;
+                    } catch (e) { hit = false; }
+                }
+
+                if (hit || (node.tagName === 'IFRAME' && isAdDomain(node.getAttribute('src') || ''))) {
+                    scheduleFrame();
+                    return;
+                }
+            }
+        }
+    }
+
+    function startObserver() {
+        if (observer || !state.active || !window.MutationObserver) return;
+
+        observer = new MutationObserver(onMutations);
+
+        const attach = () => {
+            const root = document.body || document.documentElement;
+            if (!root) {
+                setTimeout(attach, 100);
+                return;
+            }
+            observer.observe(root, { childList: true, subtree: true });
+        };
+        attach();
+    }
+
+    function stopObserver() {
         if (observer) {
             observer.disconnect();
             observer = null;
         }
     }
 
-    let periodicInterval = null;
+    // ── Estadísticas ────────────────────────────────────────────────────────
 
-    function setupPeriodicCleanup() {
-        if (!blockingActive) return;
-        let retries = 0;
-        periodicInterval = setInterval(() => {
-            if (!blockingActive) {
-                clearInterval(periodicInterval);
-                periodicInterval = null;
-                return;
-            }
-            const removed = killAds();
-            if (removed === 0) {
-                retries++;
-                if (retries >= CONFIG.maxRetries) {
-                    clearInterval(periodicInterval);
-                    periodicInterval = null;
-                }
-            } else {
-                retries = 0;
-            }
-        }, CONFIG.checkInterval);
+    function scheduleStatsFlush() {
+        if (statsTimer) return;
+        statsTimer = setTimeout(() => {
+            statsTimer = null;
+            const adsBlocked = pendingAds;
+            const domains = Array.from(pendingDomains);
+            pendingAds = 0;
+            pendingDomains = new Set();
+            if (!adsBlocked && !domains.length) return;
+
+            try {
+                chrome.runtime.sendMessage({ action: 'updateStats', adsBlocked, domains }, () => void chrome.runtime.lastError);
+            } catch (e) { /* extensión recargada */ }
+        }, CONFIG.statsFlushDelay);
     }
 
-    function stopPeriodicCleanup() {
-        if (periodicInterval) {
-            clearInterval(periodicInterval);
-            periodicInterval = null;
+    // ── Consentimiento (opt-in) ─────────────────────────────────────────────
+
+    function applyConsentPreference() {
+        const root = document.documentElement;
+        if (!root) return;
+        if (state.blockConsent) {
+            root.setAttribute(CONSENT_ATTR, '1');
+        } else {
+            root.removeAttribute(CONSENT_ATTR);
         }
     }
 
-    let injectedStyle = null;
-    let injectedStyleId = 'abnitro-dynamic-css';
-
-    async function injectDynamicCSS() {
-        if (!blockingActive) return;
-        if (injectedStyle) return;
-        try {
-            const url = chrome.runtime.getURL('inject.css');
-            const res = await fetch(url);
-            const cssText = await res.text();
-            const style = document.createElement('style');
-            style.id = injectedStyleId;
-            style.textContent = cssText;
-            (document.head || document.documentElement).appendChild(style);
-            injectedStyle = style;
-        } catch (e) {
-            log('Error cargando inject.css dinamicamente:', e);
-        }
-    }
-
-    function removeInjectedCSS() {
-        if (injectedStyle && injectedStyle.parentNode) {
-            injectedStyle.parentNode.removeChild(injectedStyle);
-            injectedStyle = null;
-        }
-        const existing = document.getElementById(injectedStyleId);
-        if (existing && existing.parentNode) {
-            existing.parentNode.removeChild(existing);
-        }
-    }
-
-    async function loadStateFromBackground() {
-        try {
-            if (typeof chrome !== 'undefined' && chrome.runtime) {
-                const response = await chrome.runtime.sendMessage({ action: 'getCurrentSiteMode', domain: window.location.hostname });
-                if (response) {
-                    currentMode = response.effectiveMode || 'strict';
-                    siteMode = response.siteMode || 'default';
-                    isEnabled = response.enabled !== false;
-                    isWhitelisted = response.isWhitelisted === true;
-                    isBlacklisted = response.isBlacklisted === true;
-                    blocklistMode = response.blocklistMode === true;
-                    stateLoaded = true;
-                    log('Estado cargado - enabled:', isEnabled, 'blocklistMode:', blocklistMode, 'whitelisted:', isWhitelisted, 'blacklisted:', isBlacklisted, 'mode:', currentMode);
-                }
-            }
-        } catch (e) {
-            log('No se pudo cargar el estado');
-        }
-    }
+    // ── Estado y ciclo de vida ──────────────────────────────────────────────
 
     function shouldBlock() {
-        if (!isEnabled) return false;
-        if (blocklistMode) {
-            if (siteMode === 'allow') return false;
-            if (siteMode === 'block') return true;
-            return isBlacklisted;
+        if (!state.enabled) return false;
+        if (state.blocklistMode) {
+            if (state.siteMode === 'allow') return false;
+            if (state.siteMode === 'block') return true;
+            return state.isBlacklisted;
         }
-        if (siteMode === 'allow') return false;
-        if (siteMode === 'block') return true;
-        if (isWhitelisted) return false;
+        if (state.siteMode === 'allow') return false;
+        if (state.siteMode === 'block') return true;
+        if (state.isWhitelisted) return false;
         return true;
     }
 
     function activateBlocking() {
-        if (blockingActive) return;
-        blockingActive = true;
-        disableAdsByGoogle();
-        interceptAppendChild();
-        injectDynamicCSS();
+        if (state.active) return;
+        state.active = true;
         killAds();
-        setupMutationObserver();
-        setupPeriodicCleanup();
-        log('Bloqueo ACTIVADO en', window.location.hostname);
+        startObserver();
+        schedulePass(CONFIG.baseInterval);
+        log('bloqueo activo en', location.hostname);
     }
 
     function deactivateBlocking() {
-        if (!blockingActive) return;
-        blockingActive = false;
-        restoreAppendChild();
-        disconnectObserver();
-        stopPeriodicCleanup();
-        removeInjectedCSS();
-        log('Bloqueo DESACTIVADO en', window.location.hostname);
+        if (!state.active) return;
+        state.active = false;
+        stopObserver();
+        stopPasses();
+        log('bloqueo inactivo en', location.hostname);
     }
 
     function updateBlockingState() {
-        if (shouldBlock()) {
-            activateBlocking();
-        } else {
-            deactivateBlocking();
+        applyConsentPreference();
+        if (shouldBlock()) activateBlocking();
+        else deactivateBlocking();
+    }
+
+    async function loadState() {
+        try {
+            const response = await chrome.runtime.sendMessage({
+                action: 'getCurrentSiteMode',
+                domain: location.hostname,
+            });
+            if (!response) return;
+
+            state.mode = response.effectiveMode || 'strict';
+            state.siteMode = response.siteMode || 'default';
+            state.enabled = response.enabled !== false;
+            state.isWhitelisted = response.isWhitelisted === true;
+            state.isBlacklisted = response.isBlacklisted === true;
+            state.blocklistMode = response.blocklistMode === true;
+            state.blockConsent = response.blockConsentBanners === true;
+            state.ready = true;
+        } catch (e) {
+            log('no se pudo cargar el estado; se mantiene el bloqueo por defecto');
         }
     }
 
-    // === AUTO-WHITELIST: cuando el usuario pausa en esta pagina ===
-    function autoWhitelistCurrentSite() {
-        const domain = window.location.hostname;
-        if (!domain || domain === 'newtab' || domain === '') return;
-        try {
-            chrome.runtime.sendMessage({ action: 'addToWhitelist', domain }, (res) => {
-                if (res && res.success) {
-                    log('Auto-whitelist:', domain);
+    function onRuntimeMessage(message, sender, sendResponse) {
+        switch (message && message.action) {
+            case 'stateChanged':
+                state.enabled = message.enabled !== false;
+                updateBlockingState();
+                break;
+            case 'modeChanged':
+                state.mode = message.mode || 'strict';
+                updateBlockingState();
+                break;
+            case 'blocklistModeChanged':
+                state.blocklistMode = message.blocklistMode === true;
+                updateBlockingState();
+                break;
+            case 'consentChanged':
+                state.blockConsent = message.blockConsentBanners === true;
+                applyConsentPreference();
+                break;
+            case 'siteSettingsChanged':
+                if (message.domain === location.hostname) {
+                    state.siteMode = message.siteMode || 'default';
+                    updateBlockingState();
                 }
-            });
-        } catch (e) {}
+                break;
+            case 'listsChanged':
+                loadState().then(updateBlockingState);
+                break;
+            default:
+                return false;
+        }
+        sendResponse({ success: true });
+        return true;
     }
 
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
-        chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-            if (request.action === 'stateChanged') {
-                const wasEnabled = isEnabled;
-                isEnabled = request.enabled;
-                // Si el usuario acaba de pausar (cambio de true a false), auto-whitelist
-                if (wasEnabled && !isEnabled) {
-                    autoWhitelistCurrentSite();
-                }
-                updateBlockingState();
-                sendResponse({ success: true });
-            }
-            if (request.action === 'modeChanged') {
-                currentMode = request.mode;
-                updateBlockingState();
-                sendResponse({ success: true });
-            }
-            if (request.action === 'blocklistModeChanged') {
-                blocklistMode = request.blocklistMode;
-                updateBlockingState();
-                sendResponse({ success: true });
-            }
-            if (request.action === 'siteSettingsChanged') {
-                if (request.domain === window.location.hostname) {
-                    siteMode = request.siteMode;
-                    updateBlockingState();
-                }
-                sendResponse({ success: true });
-            }
-            if (request.action === 'listsChanged') {
-                loadStateFromBackground().then(() => {
-                    updateBlockingState();
-                });
-                sendResponse({ success: true });
-            }
-        });
+    if (chrome.runtime && chrome.runtime.onMessage) {
+        chrome.runtime.onMessage.addListener(onRuntimeMessage);
     }
 
     async function init() {
-        await loadStateFromBackground();
+        if (location.protocol !== 'http:' && location.protocol !== 'https:' && location.protocol !== 'about:' && location.protocol !== 'file:') {
+            return;
+        }
+        await loadState();
         updateBlockingState();
 
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => {
-                if (blockingActive) {
-                    killAds();
-                    disableAdsByGoogle();
-                    injectDynamicCSS();
-                }
-            });
-        }
-
         window.addEventListener('load', () => {
-            if (blockingActive) {
-                setTimeout(killAds, 1000);
-                setTimeout(killAds, 3000);
-                setTimeout(killAds, 5000);
+            if (state.active) {
+                killAds();
+                schedulePass(1500);
             }
-        });
+        }, { once: true });
 
-        log('AdBlockNitro v1.0 inicializado');
+        log('v1.1.0 inicializado');
     }
 
     init();

@@ -57,27 +57,3 @@ Hallazgos de la primera prueba contra un sitio real.
 
 ---
 
-## [1.2.0] — 2026-11-28
-
-Sigilo frente a la detección de bloqueadores.
-
-### Añadido
-- **Modo sigilo** (ABN-031, activado por defecto): los anuncios se ocultan con CSS en lugar de
-  borrarse del DOM, para no ser detectables por un `MutationObserver` del sitio. Solo se eliminan
-  contenedores conocidos (`REMOVABLE_SELECTORS`) y recursos con `src` de adserver.
-- **Defuser de detección** en el mundo MAIN (ABN-032): `canRunAds`, `adsBlocked`, `adblock`,
-  `checkAdBlock`, `canShowAds` y stubs de `BlockAdBlock`/`FuckAdBlock` que nunca detectan.
-- **Motor de snippets** (ABN-036): `setConstant`, `abortOnPropertyRead` y `jsonPruneFetch` en el
-  mundo MAIN, con reglas por dominio en `snippets.js`.
-- **Bloqueo de proveedores anti-adblock** (ABN-037): `blockthroughserve.com`, `pagefair.net`,
-  `getadmiral.com`, `uponit.com`.
-- **Banco de pruebas** `tests/anti-adblock/`: cebo DOM, cebo script, observador de eliminaciones,
-  muro con overlay y motor de snippets, con controles negativos.
-- Toggle de **modo sigilo** en el popup y `stealthMode` en el almacenamiento.
-
-### Cambiado
-- Los selectores de rastreo inline (`img[src*=…]`) pasan a ocultarse por CSS para que el modo sigilo
-  no los elimine.
-
----
-
