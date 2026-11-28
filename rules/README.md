@@ -15,7 +15,7 @@ van en `tools/build_filters.py` o en las listas de origen.
 
 ## Curado a mano
 
-`../rules.json` (78 reglas base + 4 de ABN-037 + 3 de ABN-038 = 85) es mantenimiento manual. Reglas:
+`../rules.json` (78 base + 4 de ABN-037 + 3 de ABN-038 + 3 de ABN-019 = 88) es mantenimiento manual. Reglas:
 
 - `urlFilter` **siempre** anclado a host (`||host`) o ruta de host (`||host/ruta`). Nunca comodines
   sueltos (docs/LESSONS.md L-03).
@@ -54,4 +54,30 @@ de hosts observados). El 310 sí merece `main_frame`: cerrar la pestaña de scar
 ```powershell
 python docs/tools/check_rules.py        # valida ambos rulesets: 0 errores / 0 avisos
 python tools/build_filters.py --no-download --coverage Ads/cuevana.html
+```
+
+### Añadidos de ABN-019 (cosecha de `cuevana3v.pro`, 2026-11-28)
+
+| id | Dominio | Qué es | Tipos |
+|---|---|---|---|
+| 320 | `reichelcormier.bid` | XHR de tracking (random-word, sin contenido visual) | sin `main_frame` |
+| 321 | `godsave.lgbt` | ídem | sin `main_frame` |
+| 322 | `bashirian.biz` | ídem | sin `main_frame` |
+
+Procedencia: `node tools/harvest-ad-domains.js` → `python tools/annotate_coverage.py` → revisión
+manual. **`latgw.fun` se dejó fuera a propósito**: es un `script` y podría ser el SDK del reproductor;
+bloquearlo sin verificar podría romper la reproducción. Queda en ABN-039.
+
+### Cómo añadir un dominio nuevo (proceso obligatorio)
+
+```powershell
+# 1 · Descubrir qué carga la página (Chrome con --enable-unsafe-extension-debugging)
+node tools/harvest-ad-domains.js --extension <ruta> --url <url> --click <selector> --out tools/.cache/harvest.json
+
+# 2 · Ver qué cubre ya el ruleset (no duplicar)
+python tools/annotate_coverage.py tools/.cache/harvest.json
+
+# 3 · Decidir a mano: tipos de recurso + justificación en este archivo
+# 4 · Validar y reconstruir
+python docs/tools/check_rules.py
 ```

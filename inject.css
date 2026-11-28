@@ -1,93 +1,93 @@
 /* ╔═══════════════════════════════════════════════════════════════╗
-   ║  AdBlockNitro v1.2.2                                          ║
-   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
-   ║  Contact: contact@ajotaz.com                                  ║
-   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
-   ║  Licensed under the AdBlockNitro License Agreement.           ║
-   ║  See LICENSE for full terms.                                  ║
-   ╚═══════════════════════════════════════════════════════════════╝ */
+html:not([data-abn-off]) ║  AdBlockNitro v1.2.3                                          ║
+html:not([data-abn-off]) ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
+html:not([data-abn-off]) ║  Contact: contact@ajotaz.com                                  ║
+html:not([data-abn-off]) ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
+html:not([data-abn-off]) ║  Licensed under the AdBlockNitro License Agreement.           ║
+html:not([data-abn-off]) ║  See LICENSE for full terms.                                  ║
+html:not([data-abn-off]) ╚═══════════════════════════════════════════════════════════════╝ */
 
 /* Se declara en manifest.json → content_scripts[].css (no se inyecta por fetch).
-   Esta hoja solo OCULTA; la eliminación del DOM la hace content.js. */
+html:not([data-abn-off]) Esta hoja solo OCULTA; la eliminación del DOM la hace content.js. */
 
 /* ── Google Ads / AdSense ─────────────────────────────────────────────── */
-.adsbygoogle,
-.adsbygoogle-noablate,
-ins.adsbygoogle,
-[data-ad-client],
-[data-ad-slot],
-[data-google-query-id],
-iframe[name="googlefcPresent"],
-iframe#google_esf,
-#google_ads_frame,
-#google_ads_frame1,
-#google_ads_frame2,
-#aswift_0,
-#aswift_1,
-#aswift_2,
-#ad_iframe,
-#mys-wrapper,
-#google_center_div,
-#ad_unit,
-[id*="google_ads"]:not([data-ved]):not(.g):not(.rg_i),
+html:not([data-abn-off]) .adsbygoogle,
+html:not([data-abn-off]) .adsbygoogle-noablate,
+html:not([data-abn-off]) ins.adsbygoogle,
+html:not([data-abn-off]) [data-ad-client],
+html:not([data-abn-off]) [data-ad-slot],
+html:not([data-abn-off]) [data-google-query-id],
+html:not([data-abn-off]) iframe[name="googlefcPresent"],
+html:not([data-abn-off]) iframe#google_esf,
+html:not([data-abn-off]) #google_ads_frame,
+html:not([data-abn-off]) #google_ads_frame1,
+html:not([data-abn-off]) #google_ads_frame2,
+html:not([data-abn-off]) #aswift_0,
+html:not([data-abn-off]) #aswift_1,
+html:not([data-abn-off]) #aswift_2,
+html:not([data-abn-off]) #ad_iframe,
+html:not([data-abn-off]) #mys-wrapper,
+html:not([data-abn-off]) #google_center_div,
+html:not([data-abn-off]) #ad_unit,
+html:not([data-abn-off]) [id*="google_ads"]:not([data-ved]):not(.g):not(.rg_i),
 
 /* ── Iframes de redes de publicidad ───────────────────────────────────── */
-iframe[src*="googlesyndication.com"],
-iframe[src*="doubleclick.net"],
-iframe[src*="googleadservices.com"],
-iframe[src*="google.com/pagead"],
-iframe[src*="googletagservices.com"],
-iframe[src*="amazon-adsystem.com"],
-iframe[src*="adnxs.com"],
-iframe[src*="criteo.com"],
-iframe[src*="pubmatic.com"],
-iframe[src*="openx.net"],
-iframe[src*="rubiconproject.com"],
-iframe[src*="outbrain.com"],
-iframe[src*="taboola.com"],
-iframe[title="Advertisement"],
-iframe[src*="google_ads_iframe"],
+html:not([data-abn-off]) iframe[src*="googlesyndication.com"],
+html:not([data-abn-off]) iframe[src*="doubleclick.net"],
+html:not([data-abn-off]) iframe[src*="googleadservices.com"],
+html:not([data-abn-off]) iframe[src*="google.com/pagead"],
+html:not([data-abn-off]) iframe[src*="googletagservices.com"],
+html:not([data-abn-off]) iframe[src*="amazon-adsystem.com"],
+html:not([data-abn-off]) iframe[src*="adnxs.com"],
+html:not([data-abn-off]) iframe[src*="criteo.com"],
+html:not([data-abn-off]) iframe[src*="pubmatic.com"],
+html:not([data-abn-off]) iframe[src*="openx.net"],
+html:not([data-abn-off]) iframe[src*="rubiconproject.com"],
+html:not([data-abn-off]) iframe[src*="outbrain.com"],
+html:not([data-abn-off]) iframe[src*="taboola.com"],
+html:not([data-abn-off]) iframe[title="Advertisement"],
+html:not([data-abn-off]) iframe[src*="google_ads_iframe"],
 
 /* ── Contenedores genéricos de anuncios ────────────────────────────────
-   Solo clases/ids específicos de publicidad. No se ocultan clases genéricas
-   como .promoted o .sponsored (son contenido editorial legítimo en prensa). */
-.ad-wrapper,
-.ad-container,
-.ad-unit,
-.ad-slot,
-.ad-banner,
-.ad-box,
-.sponsored-content,
-.native-ad,
-.outbrain,
-.taboola,
-.revcontent,
-.mgid,
-.ad_container,
-.google-ad,
-.google-ad-container
+html:not([data-abn-off]) Solo clases/ids específicos de publicidad. No se ocultan clases genéricas
+html:not([data-abn-off]) como .promoted o .sponsored (son contenido editorial legítimo en prensa). */
+html:not([data-abn-off]) .ad-wrapper,
+html:not([data-abn-off]) .ad-container,
+html:not([data-abn-off]) .ad-unit,
+html:not([data-abn-off]) .ad-slot,
+html:not([data-abn-off]) .ad-banner,
+html:not([data-abn-off]) .ad-box,
+html:not([data-abn-off]) .sponsored-content,
+html:not([data-abn-off]) .native-ad,
+html:not([data-abn-off]) .outbrain,
+html:not([data-abn-off]) .taboola,
+html:not([data-abn-off]) .revcontent,
+html:not([data-abn-off]) .mgid,
+html:not([data-abn-off]) .ad_container,
+html:not([data-abn-off]) .google-ad,
+html:not([data-abn-off]) .google-ad-container
 {
     display: none !important;
 }
 
 /* ── Rastreadores inline (píxeles de seguimiento) ──────────────────────
-   content.js no los elimina en modo sigilo: se ocultan aquí para que el
-   sitio no pueda detectar su desaparición. */
-[id*="__gtm"],
-img[src*="google-analytics.com"],
-img[src*="facebook.com/tr"],
-img[src*="scorecardresearch.com"],
-img[src*="quantserve.com"],
-img[src*="doubleclick.net"],
-img[src*="googlesyndication.com"]
+html:not([data-abn-off]) content.js no los elimina en modo sigilo: se ocultan aquí para que el
+html:not([data-abn-off]) sitio no pueda detectar su desaparición. */
+html:not([data-abn-off]) [id*="__gtm"],
+html:not([data-abn-off]) img[src*="google-analytics.com"],
+html:not([data-abn-off]) img[src*="facebook.com/tr"],
+html:not([data-abn-off]) img[src*="scorecardresearch.com"],
+html:not([data-abn-off]) img[src*="quantserve.com"],
+html:not([data-abn-off]) img[src*="doubleclick.net"],
+html:not([data-abn-off]) img[src*="googlesyndication.com"]
 {
     display: none !important;
 }
 
 /* ── Banners de consentimiento de cookies (OPT-IN) ─────────────────────
-   Ocultar la UI de consentimiento tiene implicaciones legales para el sitio,
-   así que solo se aplica si el usuario lo activa en el popup. content.js pone
-   o quita el atributo data-abn-consent en <html>. */
+html:not([data-abn-off]) Ocultar la UI de consentimiento tiene implicaciones legales para el sitio,
+html:not([data-abn-off]) así que solo se aplica si el usuario lo activa en el popup. content.js pone
+html:not([data-abn-off]) o quita el atributo data-abn-consent en <html>. */
 html[data-abn-consent="1"] .fc-dialog-container,
 html[data-abn-consent="1"] .fc-consent-root,
 html[data-abn-consent="1"] .fc-dialog-overlay,
@@ -115,15 +115,15 @@ html[data-abn-consent="1"] #sourcepoint-modal
 }
 
 /* ── Huecos vacíos tras retirar un anuncio ────────────────────────────
-   Evita el típico rectángulo blanco de 300x250. */
-.ad-wrapper:empty,
-.ad-container:empty,
-.ad-unit:empty,
-.ad-slot:empty,
-.ad-banner:empty,
-.ad-box:empty,
-.ad_container:empty,
-.google-ad:empty,
-.google-ad-container:empty {
+html:not([data-abn-off]) Evita el típico rectángulo blanco de 300x250. */
+html:not([data-abn-off]) .ad-wrapper:empty,
+html:not([data-abn-off]) .ad-container:empty,
+html:not([data-abn-off]) .ad-unit:empty,
+html:not([data-abn-off]) .ad-slot:empty,
+html:not([data-abn-off]) .ad-banner:empty,
+html:not([data-abn-off]) .ad-box:empty,
+html:not([data-abn-off]) .ad_container:empty,
+html:not([data-abn-off]) .google-ad:empty,
+html:not([data-abn-off]) .google-ad-container:empty {
     display: none !important;
 }

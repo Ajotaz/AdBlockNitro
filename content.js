@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.2                                          ║
+ * ║  AdBlockNitro v1.2.3                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -115,6 +115,14 @@
         'iframe[name="googlefcPresent"]',
         'iframe#google_esf',
     ].join(',');
+
+    // ── Muros anti-adblock (ABN-033) ─────────────────────────────────────
+    // Heurística CONSERVADORA: se exige que se cumplan TODAS las condiciones antes de tocar nada.
+    const WALL_TEXT = /adblock|ad[\s-]?block|bloqueador(?:es)?\s+de\s+anuncios|bloquea(?:dor)?\s+de\s+anuncios|desactiva(?:r)?\s+(?:tu|el|su)\s+(?:bloqueador|adblock)|disable\s+(?:your\s+)?ad[\s-]?block|turn\s+off\s+(?:your\s+)?ad[\s-]?block/i;
+    const WALL_MIN_Z_INDEX = 1000;
+    const WALL_MIN_AREA_RATIO = 0.6;
+    const WALL_SCAN_DELAYS = [800, 1600, 2600, 4000, 6000, 9000, 14000];
+    let wallsNeutralized = 0;
 
     // Contenido legítimo que nunca debe eliminarse (SERP de Google, miniaturas de vídeo).
     const PROTECTED_SELECTORS = [
@@ -334,6 +342,8 @@
 
                 if (hit || (node.tagName === 'IFRAME' && isAdDomain(node.getAttribute('src') || ''))) {
                     scheduleFrame();
+                    // Un muro suele insertarse así: si algo aparece, revisamos también.
+                    setTimeout(() => { if (state.active) neutralizeWalls(); }, 300);
                     return;
                 }
             }
@@ -363,6 +373,120 @@
         }
     }
 
+    // ── Neutralización de muros (ABN-033) ──────────────────────────────────
+
+    function coversViewport(el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return false;
+
+        const left = Math.max(0, rect.left);
+        const top = Math.max(0, rect.top);
+        const right = Math.min(window.innerWidth, rect.right);
+        const bottom = Math.min(window.innerHeight, rect.bottom);
+        if (right <= left || bottom <= top) return false;
+
+        const viewport = Math.max(1, window.innerWidth * window.innerHeight);
+        return ((right - left) * (bottom - top)) / viewport >= WALL_MIN_AREA_RATIO;
+    }
+
+    function isActuallyOnTop(el) {
+        // Refuerzo clave: el elemento debe estar por encima en el centro de la pantalla.
+        try {
+            const top = document.elementFromPoint(
+                Math.round(window.innerWidth / 2),
+                Math.round(window.innerHeight / 2)
+            );
+            return !!top && (top === el || el.contains(top));
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function looksLikeAdblockWall(el) {
+        if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+        if (el.hasAttribute('data-abn-keep')) return false;
+
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        if (style.position !== 'fixed' && style.position !== 'absolute') return false;
+
+        const zIndex = parseInt(style.zIndex, 10);
+        if (!Number.isFinite(zIndex) || zIndex < WALL_MIN_Z_INDEX) return false;
+
+        if (!coversViewport(el)) return false;
+
+        const haystack = [
+            el.id || '',
+            String(el.className || ''),
+            (el.getAttribute('aria-label') || ''),
+            (el.innerText || '').slice(0, 400),
+        ].join(' ');
+        if (!WALL_TEXT.test(haystack)) return false;
+
+        return isActuallyOnTop(el);
+    }
+
+    function restoreScrolling() {
+        for (const target of [document.documentElement, document.body]) {
+            if (!target) continue;
+            // Solo se limpian los valores que usa un muro para bloquear el scroll.
+            if (target.style.overflow === 'hidden') target.style.overflow = '';
+            if (target.style.position === 'fixed') {
+                target.style.position = '';
+                target.style.top = '';
+                target.style.height = '';
+            }
+        }
+    }
+
+    function hideWall(el) {
+        try {
+            el.style.setProperty('display', 'none', 'important');
+            el.setAttribute('data-abn-keep', '1');
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /** Busca y neutraliza muros. Devuelve cuántos ha neutralizado en esta pasada. */
+    function neutralizeWalls() {
+        if (!state.active || !document.body) return 0;
+
+        const candidates = [];
+        for (const child of document.body.children) candidates.push(child);
+        // Dos niveles: algunos muros van dentro de un contenedor propio del sitio.
+        for (const child of document.body.children) {
+            if (child.children && child.children.length) {
+                for (const grandchild of child.children) candidates.push(grandchild);
+            }
+        }
+
+        let neutralized = 0;
+        for (const el of candidates) {
+            if (!looksLikeAdblockWall(el)) continue;
+            if (hideWall(el)) {
+                neutralized += 1;
+                restoreScrolling();
+            }
+        }
+
+        if (neutralized > 0) {
+            wallsNeutralized += neutralized;
+            log('muros neutralizados:', neutralized);
+            scheduleStatsFlush();
+        }
+        return neutralized;
+    }
+
+    function scheduleWallScans() {
+        for (const delay of WALL_SCAN_DELAYS) {
+            setTimeout(() => {
+                if (state.active) neutralizeWalls();
+            }, delay);
+        }
+    }
+
     // ── Estadísticas ────────────────────────────────────────────────────────
 
     function scheduleStatsFlush() {
@@ -383,6 +507,23 @@
 
     // ── Consentimiento (opt-in) ─────────────────────────────────────────────
 
+    /**
+     * Activa o desactiva el ocultado por CSS del sitio (ABN-040).
+     * Cuando el bloqueo no está activo (pausa, sitio permitido, modo lista sin el sitio),
+     * el atributo desactiva todas las reglas de inject.css y rules/cosmetic.css.
+     */
+    function applyHidingState() {
+        const root = document.documentElement;
+        if (!root) return;
+        // Sin estado confirmado se deja el CSS activo (ocultar es reversible y no rompe nada);
+        // solo se desactiva cuando sabemos que el usuario pausó o permitió este sitio.
+        if (state.ready && !state.active) {
+            root.setAttribute('data-abn-off', '1');
+        } else {
+            root.removeAttribute('data-abn-off');
+        }
+    }
+
     function applyConsentPreference() {
         const root = document.documentElement;
         if (!root) return;
@@ -396,6 +537,10 @@
     // ── Estado y ciclo de vida ──────────────────────────────────────────────
 
     function shouldBlock() {
+        // Si no se pudo leer el estado, no se toca la página: la capa de red ya bloquea, y actuar
+        // a ciegas podía neutralizar muros o borrar nodos en un sitio que el usuario había permitido
+        // (causa real de resultados inestables en las pruebas).
+        if (!state.ready) return false;
         if (!state.enabled) return false;
         if (state.blocklistMode) {
             if (state.siteMode === 'allow') return false;
@@ -414,6 +559,7 @@
         killAds();
         startObserver();
         schedulePass(CONFIG.baseInterval);
+        scheduleWallScans();
         log('bloqueo activo en', location.hostname);
     }
 
@@ -422,6 +568,7 @@
         state.active = false;
         stopObserver();
         stopPasses();
+        applyHidingState();
         log('bloqueo inactivo en', location.hostname);
     }
 
@@ -429,16 +576,30 @@
         applyConsentPreference();
         if (shouldBlock()) activateBlocking();
         else deactivateBlocking();
+        applyHidingState();
     }
 
     async function loadState() {
-        try {
-            const response = await chrome.runtime.sendMessage({
-                action: 'getCurrentSiteMode',
-                domain: location.hostname,
-            });
-            if (!response) return;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+                const response = await chrome.runtime.sendMessage({
+                    action: 'getCurrentSiteMode',
+                    domain: location.hostname,
+                });
+                if (response) {
+                    applyStateResponse(response);
+                    return;
+                }
+            } catch (e) {
+                log('estado no disponible (intento ' + attempt + ')');
+            }
+            await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        log('sin estado tras 2 intentos: la capa DOM no actúa');
+    }
 
+    function applyStateResponse(response) {
+        {
             state.mode = response.effectiveMode || 'strict';
             state.siteMode = response.siteMode || 'default';
             state.enabled = response.enabled !== false;
@@ -448,8 +609,6 @@
             state.blockConsent = response.blockConsentBanners === true;
             state.stealth = response.stealthMode !== false;
             state.ready = true;
-        } catch (e) {
-            log('no se pudo cargar el estado; se mantiene el bloqueo por defecto');
         }
     }
 
@@ -510,7 +669,7 @@
             }
         }, { once: true });
 
-        log('v1.2.2 inicializado');
+        log('v1.2.3 inicializado');
     }
 
     init();
