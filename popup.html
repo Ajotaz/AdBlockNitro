@@ -24,7 +24,7 @@
         <img src="icons/icon128.png" alt="AdBlockNitro" class="logo-img">
         <div class="logo-text">
           <span class="app-name">AdBlockNitro</span>
-          <span class="app-version" id="app-version">v1.2.10</span>
+          <span class="app-version" id="app-version">v1.2.11</span>
         </div>
       </div>
       <button class="settings-btn" id="settings-btn" title="Ajustes">
@@ -214,6 +214,17 @@
         <span class="site-domain" id="site-domain">Cargando...</span>
         <span class="site-badge" id="site-badge">Por defecto</span>
       </div>
+      <div class="toggle-row" id="player-site-row" style="margin-top:12px;">
+        <div class="toggle-info">
+          <span class="toggle-title" style="font-size:0.9rem;">Funciones de vídeo</span>
+          <span class="toggle-desc" id="player-site-desc">Recuperación, recorte y precarga en este sitio</span>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="player-site-toggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
       <div class="site-actions">
         <button class="site-btn" data-action="block" id="site-block">
           <svg class="icon-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -322,7 +333,7 @@
     </div>
 
     <footer class="popup-footer">
-      <p>AdBlockNitro v<span id="footer-version">1.2.10</span> | Navega sin anuncios. A velocidad Nitro.</p>
+      <p>AdBlockNitro v<span id="footer-version">1.2.11</span> | Navega sin anuncios. A velocidad Nitro.</p>
     </footer>
   </div>
   <script src="popup.js"></script>

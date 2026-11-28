@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.10                                          ║
+ * ║  AdBlockNitro v1.2.11                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -32,6 +32,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     strictDesc: el('strict-desc'),
     playerToggle: el('player-toggle'),
     playerDesc: el('player-desc'),
+    playerSiteRow: el('player-site-row'),
+    playerSiteToggle: el('player-site-toggle'),
+    playerSiteDesc: el('player-site-desc'),
     trimToggle: el('trim-toggle'),
     trimDesc: el('trim-desc'),
     prefetchToggle: el('prefetch-toggle'),
@@ -227,6 +230,16 @@ function updateStealthDesc(active) {
         nodes.modeDesc.textContent = MODE_DESCRIPTIONS[mode] || MODE_DESCRIPTIONS.strict;
     }
 
+    function updatePlayerSiteUI(info) {
+        if (!nodes.playerSiteRow) return;
+        const desactivado = !!(info && info.playerOffForSite);
+        nodes.playerSiteToggle.checked = !desactivado;
+        nodes.playerSiteDesc.textContent = desactivado
+            ? 'Desactivadas en este sitio: el reproductor se comporta como sin la extensión.'
+            : 'Recuperación, recorte y precarga en este sitio';
+        nodes.playerSiteDesc.style.color = desactivado ? 'var(--text-muted)' : 'var(--accent-text)';
+    }
+
     function updateSiteUI(siteMode, info) {
         siteBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.action === siteMode));
         nodes.siteBadge.className = 'site-badge';
@@ -280,6 +293,7 @@ function updateStealthDesc(active) {
 
             const info = await send({ action: 'getCurrentSiteMode', domain: currentDomain });
             updateSiteUI((info && info.siteMode) || 'default', info);
+            updatePlayerSiteUI(info);
         } catch (e) {
             nodes.siteDomain.textContent = 'No disponible';
         }
@@ -400,7 +414,23 @@ function updateStealthDesc(active) {
         } catch (e) { /* noop */ }
     });
 
-    async function guardarBuffer(cambios) {
+    if (nodes.playerSiteToggle) {
+    nodes.playerSiteToggle.addEventListener('change', async () => {
+      if (!currentDomain) return;
+      const habilitado = nodes.playerSiteToggle.checked;
+      const response = await send({ action: 'setPlayerOffSite', domain: currentDomain, disabled: !habilitado });
+      if (!response || !response.success) {
+        nodes.playerSiteToggle.checked = !habilitado;
+        showToast('No se pudo guardar el ajuste del sitio');
+        return;
+      }
+      updatePlayerSiteUI({ playerOffForSite: !habilitado });
+      showToast(habilitado ? 'Funciones de vídeo activadas · recargando' : 'Funciones de vídeo desactivadas · recargando');
+      setTimeout(() => reloadTab(), 600);
+    });
+  }
+
+  async function guardarBuffer(cambios) {
     const actual = {
       trimBackBuffer: nodes.trimToggle.checked,
       trimSeconds: 60,

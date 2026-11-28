@@ -9,6 +9,23 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.11] — 2026-11-28
+
+Funciones de vídeo desactivables por sitio.
+
+### Añadido
+- **Interruptor «Funciones de vídeo»** en la tarjeta *Sitio actual* del popup: apaga **recuperación del
+  reproductor, liberación de buffer y precarga** en ese dominio, sin desinstalar y sin tocar el bloqueo.
+- Se aplica **en vivo** (mensaje al content script), sin recargar; persiste en `playerOffSites` (tope 200).
+
+### Por qué
+Las tres funciones parchean objetos de la página (`jwplayer`, `MediaSource`, `fetch`,
+`XMLHttpRequest`). Si un sitio se lleva mal con ello, la alternativa era apagarlas en todas partes.
+
+Inspirado en la activación por hostname de **StreamBoost** (`docs/PRIOR-ART.md`); implementación propia.
+
+---
+
 ## [1.2.10] — 2026-11-28
 
 La precarga deja de poder descargar dos veces el mismo segmento.

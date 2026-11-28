@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.10                                          ║
+ * ║  AdBlockNitro v1.2.11                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -143,6 +143,7 @@
         trimBackBuffer: false,
         trimSeconds: 60,
         prefetchMinutes: 0,
+        playerOffForSite: false,
         active: false,
         ready: false,
     };
@@ -586,10 +587,12 @@
     function applyPlayerState() {
         const root = document.documentElement;
         if (!root) return;
-        root.setAttribute('data-abn-player', state.playerRecovery ? 'on' : 'off');
+        // ABN-051: en un sitio marcado, las tres funciones de vídeo quedan apagadas.
+        const permitido = !state.playerOffForSite;
+        root.setAttribute('data-abn-player', permitido && state.playerRecovery ? 'on' : 'off');
         // ABN-048/049: valores numéricos en el atributo; 'off' o '0' desactivan.
-        root.setAttribute('data-abn-trim', state.trimBackBuffer ? String(state.trimSeconds || 60) : 'off');
-        root.setAttribute('data-abn-prefetch', state.prefetchMinutes > 0 ? String(state.prefetchMinutes) : 'off');
+        root.setAttribute('data-abn-trim', permitido && state.trimBackBuffer ? String(state.trimSeconds || 60) : 'off');
+        root.setAttribute('data-abn-prefetch', permitido && state.prefetchMinutes > 0 ? String(state.prefetchMinutes) : 'off');
     }
 
     function applyConsentPreference() {
@@ -681,6 +684,7 @@
             state.trimBackBuffer = response.trimBackBuffer === true;
             state.trimSeconds = response.trimSeconds || 60;
             state.prefetchMinutes = response.prefetchMinutes || 0;
+            state.playerOffForSite = response.playerOffForSite === true;
             state.ready = true;
         }
     }
@@ -707,6 +711,12 @@
                 if (message.domain === location.hostname) {
                     state.siteMode = message.siteMode || 'default';
                     updateBlockingState();
+                }
+                break;
+            case 'playerSiteChanged':
+                if (message.domain === location.hostname) {
+                    state.playerOffForSite = message.disabled === true;
+                    applyPlayerState();
                 }
                 break;
             case 'bufferChanged':
@@ -752,7 +762,7 @@
             }
         }, { once: true });
 
-        log('v1.2.10 inicializado');
+        log('v1.2.11 inicializado');
     }
 
     init();

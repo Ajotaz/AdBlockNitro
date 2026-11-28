@@ -1,6 +1,6 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.10                                          ║
+ * ║  AdBlockNitro v1.2.11                                          ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
  * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
@@ -43,7 +43,7 @@ const MAX_TRACKED_HOSTS = 500;
 const STORAGE_KEYS = [
     'enabled', 'mode', 'siteSettings', 'whitelist', 'blacklist',
     'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'playerRecovery',
-    'trimBackBuffer', 'trimSeconds', 'prefetchMinutes', 'stats', 'hosts',
+    'trimBackBuffer', 'trimSeconds', 'prefetchMinutes', 'playerOffSites', 'stats', 'hosts',
 ];
 
 const DEFAULT_STATE = {
@@ -68,6 +68,9 @@ const DEFAULT_STATE = {
     // ABN-048: precargar N minutos a la caché HTTP. Apagado por defecto: consume datos y puede
     // competir por el ancho de banda con la reproducción.
     prefetchMinutes: 0,
+    // ABN-051: sitios donde el usuario desactiva las funciones de vídeo (recuperación, recorte y
+    // precarga). Un sitio que se lleva mal con los ganchos del reproductor y no queremos desinstalar.
+    playerOffSites: [],
 };
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -89,6 +92,7 @@ async function getState() {
         trimBackBuffer: stored.trimBackBuffer === true,
         trimSeconds: [30, 60, 120].indexOf(Number(stored.trimSeconds)) !== -1 ? Number(stored.trimSeconds) : 60,
         prefetchMinutes: [0, 5, 10, 20].indexOf(Number(stored.prefetchMinutes)) !== -1 ? Number(stored.prefetchMinutes) : 0,
+        playerOffSites: Array.isArray(stored.playerOffSites) ? stored.playerOffSites.slice(0, 200) : [],
         stealthMode: stored.stealthMode !== false,
     };
 }
@@ -581,12 +585,28 @@ const HANDLERS = {
         return { playerRecovery: state.playerRecovery };
     },
 
+    async setPlayerOffSite(message) {
+        const domain = normalizeDomain(message.domain);
+        if (!isValidDomain(domain)) return { success: false, error: 'Dominio no válido' };
+        const disabled = message.disabled === true;
+        const stored = await chrome.storage.local.get(['playerOffSites']);
+        const sitios = Array.isArray(stored.playerOffSites) ? stored.playerOffSites.slice() : [];
+        const indice = sitios.indexOf(domain);
+        if (disabled && indice === -1) sitios.push(domain);
+        if (!disabled && indice !== -1) sitios.splice(indice, 1);
+        const recortados = sitios.slice(-200);
+        await chrome.storage.local.set({ playerOffSites: recortados });
+        notifyAllTabs({ action: 'playerSiteChanged', domain, disabled });
+        return { success: true, domain, disabled, total: recortados.length };
+    },
+
     async getBufferSettings() {
         const state = await getState();
         return {
             trimBackBuffer: state.trimBackBuffer,
             trimSeconds: state.trimSeconds,
             prefetchMinutes: state.prefetchMinutes,
+            playerOffForSite: state.playerOffSites.some((entrada) => domainMatches(domain, entrada)),
         };
     },
 
@@ -649,6 +669,7 @@ const HANDLERS = {
             trimBackBuffer: state.trimBackBuffer,
             trimSeconds: state.trimSeconds,
             prefetchMinutes: state.prefetchMinutes,
+            playerOffForSite: state.playerOffSites.some((entrada) => domainMatches(domain, entrada)),
         };
     },
 
