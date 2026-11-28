@@ -9,6 +9,35 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.10] — 2026-11-28
+
+La precarga deja de poder descargar dos veces el mismo segmento.
+
+### Añadido
+- **Registro de las peticiones del reproductor** (URL y «en vuelo») reutilizando los ganchos de red que
+  ya capturaban la playlist.
+- La precarga arranca desde **el borde del buffer** en vez del punto de reproducción: no vuelve a bajar
+  lo que el reproductor ya tiene.
+- Se salta un segmento si el reproductor ya lo pidió, si lo está descargando o si ya lo precargamos.
+
+### Medido
+| | Valor |
+|---|---|
+| Segmentos precargados | 9 |
+| Peticiones del reproductor | 25 |
+| URLs en ambos | 6 |
+| Servidas desde caché | **6** |
+| Por red | **0** · **0 bytes duplicados** |
+
+Inspirado en la fusión de peticiones en vuelo de **StreamBoost** (ver `docs/PRIOR-ART.md`); la
+implementación es propia.
+
+### Límite conocido
+La carrera «ambos piden el mismo segmento a la vez» no se ha podido provocar en la prueba: las guardas
+existen, la evidencia empírica es del caso secuencial.
+
+---
+
 ## [1.2.9] — 2026-11-28
 
 Dos funciones opcionales de memoria para el reproductor. Las dos apagadas por defecto.
