@@ -333,7 +333,7 @@ async function syncMainScript(state) {
 
     const config = {
         id: MAIN_SCRIPT_ID,
-        js: ['injected.js', 'snippets.js', 'player.js'],
+        js: ['injected.js', 'snippets.js', 'player.js', 'netwatch.js'],
         matches: ['http://*/*', 'https://*/*'],
         runAt: 'document_start',
         allFrames: true,

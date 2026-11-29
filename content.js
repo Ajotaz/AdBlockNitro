@@ -711,6 +711,14 @@
     }
 
     function onRuntimeMessage(message, sender, sendResponse) {
+        // ABN-074: el popup pregunta si este sitio lleva callado. Lo escribe `netwatch.js` en <html>
+        // solo mientras hay silencio anómalo; aquí únicamente se lee.
+        if (message && message.action === 'getNetState') {
+            const crudo = document.documentElement.getAttribute('data-net-silent');
+            const segundos = Number(crudo);
+            sendResponse({ success: true, netSilent: Number.isFinite(segundos) && segundos > 0 ? segundos : 0 });
+            return true;
+        }
         switch (message && message.action) {
             case 'stateChanged':
                 state.enabled = message.enabled !== false;

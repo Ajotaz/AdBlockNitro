@@ -9,6 +9,15 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.14] — 2026-11-29
+
+### Añadido
+- **Aviso de sitio que dejó de responder.** Si un WebSocket lleva callado más de lo normal (2,5 × su
+  cadencia, mínimo 3 s), el popup lo dice: «Este sitio lleva N s sin recibir datos… recarga». No
+  reconecta ni toca el socket: se midió que el servidor rechaza el re-join (ADR-018).
+
+---
+
 ## [1.2.13] — 2026-11-29
 
 La capa MAIN vuelve a estar en el paquete que se descarga, y las estadísticas dejan de mentir.

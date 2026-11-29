@@ -55,6 +55,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         siteCard: el('site-card'),
         siteDomain: el('site-domain'),
         siteBadge: el('site-badge'),
+        netWarning: el('net-warning'),
+        netWarningText: el('net-warning-text'),
+        netReload: el('net-reload'),
         whitelistInput: el('whitelist-input'),
         whitelistAdd: el('whitelist-add'),
         whitelistList: el('whitelist-list'),
@@ -294,13 +297,33 @@ function updateStealthDesc(active) {
             const info = await send({ action: 'getCurrentSiteMode', domain: currentDomain });
             updateSiteUI((info && info.siteMode) || 'default', info);
             updatePlayerSiteUI(info);
+            checkNetState();
         } catch (e) {
             nodes.siteDomain.textContent = 'No disponible';
         }
     }
 
-    async function loadStats() {
+    // ── ABN-074: aviso de sitio que dejó de responder ──────────────────────
+    // `netwatch.js` escribe `data-net-silent` en <html> solo mientras hay silencio anómalo; aquí
+    // solo se pregunta al content script y se pinta el aviso. Nunca se reconecta ni se toca el socket.
+    async function checkNetState() {
+        if (!currentTabId || !nodes.netWarning) return;
         try {
+            const respuesta = await chrome.tabs.sendMessage(currentTabId, { action: 'getNetState' });
+            const segundos = respuesta && Number(respuesta.netSilent) > 0 ? Number(respuesta.netSilent) : 0;
+            if (segundos > 0) {
+                nodes.netWarningText.textContent = `Este sitio lleva ${segundos} s sin recibir datos por su conexión. Puede que la partida esté desconectada: recarga.`;
+                nodes.netWarning.hidden = false;
+            } else {
+                nodes.netWarning.hidden = true;
+            }
+        } catch (e) {
+            // Pestaña interna o sin content script: no hay nada que avisar.
+            nodes.netWarning.hidden = true;
+        }
+    }
+
+    async function loadStats() {        try {
             const stats = await send({ action: 'getStats', tabId: currentTabId });
             nodes.adsBlocked.textContent = formatNumber(stats.adsBlocked);
             nodes.domainsBlocked.textContent = formatNumber(stats.domainsBlocked);
@@ -544,6 +567,7 @@ function updateStealthDesc(active) {
     }
 
     nodes.settingsBtn.addEventListener('click', openSettings);
+    if (nodes.netReload) nodes.netReload.addEventListener('click', () => reloadTab());
     nodes.settingsClose.addEventListener('click', closeSettings);
     nodes.settingsOverlay.addEventListener('click', (event) => {
         if (event.target === nodes.settingsOverlay) closeSettings();

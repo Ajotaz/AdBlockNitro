@@ -1,6 +1,6 @@
 <!--
   ╔═══════════════════════════════════════════════════════════════╗
-  ║  AdBlockNitro v1.2.12                                          ║
+  ║  AdBlockNitro v1.2.13                                          ║
   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
   ║  Contact: contact@ajotaz.com                                  ║
   ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
@@ -16,7 +16,7 @@
 **Navega sin anuncios. A velocidad Nitro.**
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Disponible%20pronto-4285F4?logo=googlechrome&logoColor=white&style=for-the-badge)](https://chrome.google.com/webstore)
-[![Versión](https://img.shields.io/badge/versión-1.2.12-0e5cc?style=for-the-badge)](https://github.com/Ajotaz/AdBlockNitro/releases)
+[![Versión](https://img.shields.io/badge/versión-1.2.13-0e5cc?style=for-the-badge)](https://github.com/Ajotaz/AdBlockNitro/releases)
 [![Licencia](https://img.shields.io/badge/licencia-Comercial%20%7C%20Pago%20para%20Distribuir-ff4d6d?style=for-the-badge)](LICENSE)
 [![Manifest](https://img.shields.io/badge/Manifest-V3-1e293b?style=for-the-badge&logo=googlechrome)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 [![Autor](https://img.shields.io/badge/by-Ajotaz-00e5cc?style=for-the-badge)](https://ajotaz.com)
@@ -58,6 +58,7 @@ Bloqueador de publicidad ligero, rápido y respetuoso con tu privacidad para **G
 | 🧹 **Liberar buffer ya visto** | Recorta lo reproducido y conserva 60 s, para ahorrar RAM. Apagada por defecto |
 | 🔐 **Guarda de DRM** | Con `mediaKeys` no recarga el medio (rompería la licencia): solo pausa y reanuda |
 | 🎚️ **Funciones de vídeo por sitio** | Se desactivan por dominio desde la tarjeta «Sitio actual» |
+| 📡 **Aviso de conexión** | `netwatch.js` mide el silencio de cada WebSocket y, si pasa de lo normal (2,5× su cadencia, mínimo 3 s), lo dice en el popup con un botón para recargar. No reconecta: el servidor rechaza el re-join (ADR-018) |
 
 ---
 
