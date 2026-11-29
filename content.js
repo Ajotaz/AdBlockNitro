@@ -36,6 +36,15 @@
 
     const CONSENT_ATTR = 'data-abn-consent';
 
+    // ABN-057: canal content (mundo aislado) → scripts MAIN. El mundo MAIN no puede leer
+    // `chrome.storage`, así que el estado viaja en atributos de <html>. Dos reglas para no delatarse:
+    //   1) solo se escribe el atributo cuando el valor **difiere del de defecto**;
+    //   2) los nombres no llevan las iniciales del proyecto.
+    // Con los ajustes de fábrica (recuperación on, recorte off, precarga off) no queda ningún atributo.
+    const ATTR_MEDIA = 'data-media-state';
+    const ATTR_TRIM = 'data-media-trim';
+    const ATTR_PREFETCH = 'data-media-prefetch';
+
     // Dominios de publicidad/analítica. NO incluir CDNs compartidos (gstatic, cdnjs,
     // cloudflare…): rompen webs normales (docs/LESSONS.md L-04).
     const AD_DOMAINS = [
@@ -583,16 +592,28 @@
     /**
      * Publica el estado de la recuperación del reproductor (ABN-047). `player.js` corre en el mundo
      * MAIN y no puede leer `chrome.storage`, así que recibe el interruptor por atributo (L-26).
+     *
+     * ABN-057: antes los tres atributos se escribían en **todas** las páginas, siempre, así que
+     * `document.documentElement.hasAttribute('data-abn-player')` delataba la extensión. Ahora solo se
+     * escribe lo que se aparta de los valores de defecto.
      */
     function applyPlayerState() {
         const root = document.documentElement;
         if (!root) return;
         // ABN-051: en un sitio marcado, las tres funciones de vídeo quedan apagadas.
         const permitido = !state.playerOffForSite;
-        root.setAttribute('data-abn-player', permitido && state.playerRecovery ? 'on' : 'off');
-        // ABN-048/049: valores numéricos en el atributo; 'off' o '0' desactivan.
-        root.setAttribute('data-abn-trim', permitido && state.trimBackBuffer ? String(state.trimSeconds || 60) : 'off');
-        root.setAttribute('data-abn-prefetch', permitido && state.prefetchMinutes > 0 ? String(state.prefetchMinutes) : 'off');
+        const reproductor = permitido && state.playerRecovery;
+        const trim = permitido && state.trimBackBuffer ? String(state.trimSeconds || 60) : '';
+        const prefetch = permitido && state.prefetchMinutes > 0 ? String(state.prefetchMinutes) : '';
+        aplicarAtributo(root, ATTR_MEDIA, reproductor ? '' : 'off');
+        aplicarAtributo(root, ATTR_TRIM, trim);
+        aplicarAtributo(root, ATTR_PREFETCH, prefetch);
+    }
+
+    /** Escribe el atributo solo si aporta información; si no, lo quita. */
+    function aplicarAtributo(root, nombre, valor) {
+        if (valor) root.setAttribute(nombre, valor);
+        else if (root.hasAttribute(nombre)) root.removeAttribute(nombre);
     }
 
     function applyConsentPreference() {

@@ -9,6 +9,34 @@ genera desde el árbol del tag (`manifest.json` en la raíz).
 
 ---
 
+## [1.2.13] — 2026-11-29
+
+La capa MAIN vuelve a estar en el paquete que se descarga, y las estadísticas dejan de mentir.
+
+### Corregido
+- **El ZIP publicado no llevaba `player.js`**: el registro de la capa MAIN fallaba **entero** y con él
+  desaparecían el defuser de detección, el motor de snippets y las funciones de vídeo desde la v1.2.7.
+  Ahora el paquete se construye copiando todo el árbol y se valida antes de publicar (ABN-054).
+- **Estadísticas:** el reset ya no deja que los contadores reaparezcan, el cursor de red no pierde
+  bloqueos ni los cuenta dos veces, y cada dominio se atribuye al ruleset del que sale su regla
+  (ABN-058, ABN-059).
+- **El contador de red se congelaba:** el popup agotaba la cuota de `getMatchedRules` en unos 30 s.
+  Ahora hay un freno por pestaña y un aviso único si la cuota se agota (ABN-071).
+- **«Funciones de vídeo» borraba el recorte activado**, y el popup mostraba apagado lo que estaba
+  encendido si había algún sitio en la lista de funciones de vídeo desactivadas (ABN-056).
+- **Menos rastro para el anti-adblock:** los atributos de vídeo solo se escriben cuando el valor no es
+  el de defecto y con nombres neutros, y la API de snippets ya no existe fuera del banco de pruebas
+  (ABN-057).
+
+### Notas
+- Hay que **recargar las pestañas abiertas**: el registro de la capa MAIN se aplica en la siguiente
+  navegación.
+- La web publicada en esta misma versión corrige el formulario de reportes, que rechazaba todos los
+  envíos como «demasiado rápido» (ABN-072), y añade límite de frecuencia, cabeceras de seguridad y
+  logout por POST (ABN-061, ABN-068).
+
+---
+
 ## [1.2.12] — 2026-11-28
 
 Funciones de vídeo en cualquier reproductor, con guarda para los protegidos.

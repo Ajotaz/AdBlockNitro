@@ -240,16 +240,23 @@
         console.debug('[AdBlockNitro] snippets: fallo al aplicar', e && e.message);
     }
 
-    // API expuesta para el banco de pruebas (tests/anti-adblock/snippets-engine.html) y para
-    // depurar reglas desde la consola. No altera nada por sí sola.
-    try {
-        Object.defineProperty(window, '__abnSnippets', {
-            value: Object.freeze({ setConstant, abortOnPropertyRead, jsonPruneFetch, countRules: function () {
-                return Object.keys(HOST_RULES).length + GENERIC_RULES.length;
-            } }),
-            configurable: true,
-            enumerable: false,
-            writable: false,
-        });
-    } catch (e) { /* noop */ }
+    // API expuesta SOLO en la página del banco de pruebas (tests/anti-adblock/snippets-engine.html).
+    // ABN-057: en una web real este global era detectable con `'__abnSnippets' in window` o
+    // `Object.getOwnPropertyNames(window)`, aunque no fuera enumerable. La condición es la ruta exacta
+    // del banco: con `localhost` a secas, cualquier página local (incluido el propio cebo de atributos)
+    // lo vería.
+    const EN_BANCO = /snippets-engine\.html$/.test(location.pathname) &&
+        /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    if (EN_BANCO) {
+        try {
+            Object.defineProperty(window, '__abnSnippets', {
+                value: Object.freeze({ setConstant, abortOnPropertyRead, jsonPruneFetch, countRules: function () {
+                    return Object.keys(HOST_RULES).length + GENERIC_RULES.length;
+                } }),
+                configurable: true,
+                enumerable: false,
+                writable: false,
+            });
+        } catch (e) { /* noop */ }
+    }
 })();

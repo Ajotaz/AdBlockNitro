@@ -49,10 +49,15 @@ Bloqueador de publicidad ligero, rápido y respetuoso con tu privacidad para **G
 | 📋 **Listas blanca y negra** | Permite o bloquea sitios específicos; afecta a la red (reglas dinámicas) y al DOM |
 | 🍪 **Banners de cookies** | Opción **desactivada por defecto**: solo oculta la interfaz, no acepta nada |
 | 📊 **Estadísticas reales** | Cuenta bloqueos de red (DNR) y de DOM por separado |
-| 🗂️ **Listas mantenibles** | Ruleset generado desde EasyList + EasyPrivacy (~29 000 reglas) + CSS cosmético |
+| 🗂️ **Listas mantenibles** | Ruleset generado desde EasyList + EasyPrivacy (**61 364 reglas**, presupuesto propio de 60 000; Chrome admite 300 554) + CSS cosmético |
 | 🧠 **Capa MAIN** | `injected.js` corre en el mundo de la página, registrado en caliente solo donde toca bloquear |
 | 🔴 **Toggle de activación** | Activa o desactiva la extensión sin necesidad de desinstalar |
 | 📊 **Estadísticas en vivo** | Contador de anuncios y dominios bloqueados |
+| ▶️ **Recuperación del reproductor** | Si el vídeo entra en `error` por un corte de red, lo revive y vuelve al mismo minuto (medido: ~8 s) |
+| ⬇️ **Precarga de vídeo** | Guarda 5/10/20 min por delante en la caché HTTP. Apagada por defecto |
+| 🧹 **Liberar buffer ya visto** | Recorta lo reproducido y conserva 60 s, para ahorrar RAM. Apagada por defecto |
+| 🔐 **Guarda de DRM** | Con `mediaKeys` no recarga el medio (rompería la licencia): solo pausa y reanuda |
+| 🎚️ **Funciones de vídeo por sitio** | Se desactivan por dominio desde la tarjeta «Sitio actual» |
 
 ---
 
@@ -65,6 +70,8 @@ Bloqueador de publicidad ligero, rápido y respetuoso con tu privacidad para **G
 │ 2. DOM ── content.js + inject.css       │ ← Elimina elementos
 ├─────────────────────────────────────────┤
 │ 3. API ── injected.js                   │ ← Neutraliza APIs globales
+├─────────────────────────────────────────┤
+│ 4. VÍDEO ── player.js                   │ ← Vigila el reproductor
 └─────────────────────────────────────────┘
 ```
 
@@ -86,14 +93,17 @@ Haz clic en el icono de **⚙️ ajustes** dentro del popup para abrir el panel 
 ```
 AdBlockNitro/
 ├── manifest.json              # Manifest V3
-├── rules.json                 # Ruleset curado a mano (78 reglas)
+├── rules.json                 # Ruleset curado a mano (92 reglas)
 ├── rules/
 │   ├── generated.json         # GENERADO desde EasyList + EasyPrivacy (no editar)
+│   ├── host-map.json          # GENERADO: id → host, para las estadísticas
 │   ├── cosmetic.css           # GENERADO: ocultado cosmético conservador
 │   └── LISTS-NOTICE.md        # Atribución y licencia (CC BY-SA 3.0)
 ├── background.js              # Service worker: estado, modos, estadísticas, listas
 ├── content.js                 # Content script: limpieza del DOM
 ├── injected.js                # Script inyectado: neutralización de APIs
+├── snippets.js                # Motor de snippets en MAIN (ADR-013)
+├── player.js                  # Recuperación, buffer y precarga de vídeo (MAIN)
 ├── inject.css                 # CSS de ocultación de anuncios
 ├── popup.html                 # Interfaz del popup
 ├── popup.css                  # Estilos del popup

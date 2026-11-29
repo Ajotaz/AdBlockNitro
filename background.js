@@ -393,6 +393,16 @@ function notifyAllTabs(message) {
 
 let statsChain = Promise.resolve();
 const lastNetTimestamp = new Map();
+// Instante del último reset. Se usa como suelo del cursor de red: sin esto, tras resetear se volvían
+// a contar los bloqueos de los últimos ~5 minutos que Chrome aún conserva (ABN-058).
+let statsResetAt = 0;
+
+// ABN-071: Chrome limita `getMatchedRules` a MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL (20) cada
+// GETMATCHEDRULES_QUOTA_INTERVAL (10 min). El popup refresca cada 1,5 s, así que sin freno la cuota se
+// agotaba en ~30 s y el contador de red se quedaba congelado en silencio.
+const NET_QUERY_MIN_INTERVAL_MS = 40000;
+const lastNetQuery = new Map();
+let cuotaAvisada = false;
 
 function emptyStats() {
     return { adsBlocked: 0, netBlocked: 0, domBlocked: 0, domainsBlocked: 0, since: new Date().toISOString() };
@@ -431,23 +441,40 @@ function mutateStats(mutator) {
 
 let ruleHostMap = null;
 
+// ABN-059: las reglas dinámicas no viven en ningún ruleset estático; se marcan con este prefijo.
+const DYNAMIC_RULESET = 'dynamic';
+
+/** Clave única por origen + id. Los `ruleId` se repiten entre rulesets, así que el id solo no vale. */
+function ruleKey(rulesetId, ruleId) {
+    return (rulesetId || DYNAMIC_RULESET) + ':' + ruleId;
+}
+
 /** ruleId → hostname (para traducir los bloqueos de red a dominios). */
 async function loadRuleHostMap() {
     if (ruleHostMap) return ruleHostMap;
 
     const map = new Map();
 
+    // ABN-059: los `ruleId` NO son únicos — cada ruleset numera desde 1. Las 92 reglas curadas usan
+    // ids 1..333 y el generado también, así que una clave plana mezclaba ambos mundos y atribuía el
+    // bloqueo al host de la otra lista. La clave lleva el ruleset del que sale la regla.
+    const resources = (chrome.runtime.getManifest().declarative_net_request || {}).rule_resources || [];
+    const idByPath = {};
+    for (const resource of resources) idByPath[resource.path] = resource.id;
+    const generatedRuleset = idByPath['rules/generated.json'] || 'ruleset_generated';
+    const curatedRuleset = idByPath['rules.json'] || 'ruleset_1';
+
     // 1) Índice compacto id → host que genera tools/build_filters.py: 1,5 MB frente a los 8,3 MB del
     //    ruleset completo. Con 60 000 reglas, parsear el ruleset entero al abrir el popup era caro.
     try {
         const response = await fetch(chrome.runtime.getURL('rules/host-map.json'));
         const indice = await response.json();
-        for (const [id, host] of Object.entries(indice)) map.set(Number(id), host);
+        for (const [id, host] of Object.entries(indice)) map.set(ruleKey(generatedRuleset, Number(id)), host);
     } catch (error) {
-        console.warn('[AdBlockNitro] sin índice de hosts, se usa el ruleset completo', error);
+        console.warn('[AdBlockNitro] sin índice de hosts: los bloqueos del ruleset generado no podrán atribuirse a un dominio', error);
     }
 
-    // 2) Solo los bloqueos de la lista curada (88 reglas): el índice generado no distingue allow/block,
+    // 2) Solo los bloqueos de la lista curada (92 reglas): el índice generado no distingue allow/block,
     //    pero las excepciones del generado llevan ids propios y aquí no se añaden.
     try {
         const response = await fetch(chrome.runtime.getURL('rules.json'));
@@ -455,17 +482,18 @@ async function loadRuleHostMap() {
         for (const rule of rules) {
             if (rule.action && rule.action.type !== 'block') continue;
             const match = /^\|\|([a-z0-9.-]+)/i.exec((rule.condition && rule.condition.urlFilter) || '');
-            if (match) map.set(rule.id, match[1].toLowerCase());
+            if (match) map.set(ruleKey(curatedRuleset, rule.id), match[1].toLowerCase());
         }
     } catch (error) {
         console.warn('[AdBlockNitro] no se pudo mapear rules.json', error);
     }
 
+    // 3) Reglas dinámicas (whitelist / modo lista de bloqueo): no pertenecen a ningún ruleset estático.
     try {
         const dynamic = await chrome.declarativeNetRequest.getDynamicRules();
         for (const rule of dynamic) {
             const initiator = rule.condition && rule.condition.initiatorDomains && rule.condition.initiatorDomains[0];
-            if (initiator) map.set(rule.id, initiator.toLowerCase());
+            if (initiator) map.set(ruleKey(DYNAMIC_RULESET, rule.id), initiator.toLowerCase());
         }
     } catch (error) {
         /* sin reglas dinámicas accesibles */
@@ -483,18 +511,37 @@ async function recordNetBlocks(tabId) {
     if (typeof tabId !== 'number' || !chrome.declarativeNetRequest.getMatchedRules) return 0;
 
     try {
-        const since = lastNetTimestamp.get(tabId) || 0;
+        // ABN-071: freno por pestaña antes de tocar la API con cuota.
+        const ahoraPeticion = Date.now();
+        if (ahoraPeticion - (lastNetQuery.get(tabId) || 0) < NET_QUERY_MIN_INTERVAL_MS) return 0;
+        lastNetQuery.set(tabId, ahoraPeticion);
+
+        // Marca de agua: se calcula con lo que la respuesta HA CONTADO y con el reloj de ANTES de la
+        // llamada. Antes se guardaba `Date.now()` después: lo bloqueado durante la consulta no venía en
+        // la respuesta y quedaba por debajo del `minTimeStamp` siguiente, así que no se contaba nunca.
+        const ahora = Date.now();
+        const since = Math.max(lastNetTimestamp.get(tabId) || 0, statsResetAt);
         const matched = await chrome.declarativeNetRequest.getMatchedRules({ tabId, minTimeStamp: since });
-        lastNetTimestamp.set(tabId, Date.now());
 
         const infos = (matched && matched.rulesMatchedInfo) || [];
+
+        let marca = ahora;
+        for (const info of infos) {
+            const ts = Number(info.timeStamp) || 0;
+            if (ts > marca) marca = ts;
+        }
+        // Con resultados se avanza a `marca + 1`: la siguiente consulta empieza justo después de lo ya
+        // contado (evita contar dos veces lo que caiga en el mismo milisegundo). Sin resultados se
+        // guarda `ahora`, para no perder la ventana.
+        lastNetTimestamp.set(tabId, infos.length ? marca + 1 : ahora);
+
         if (!infos.length) return 0;
 
         const map = await loadRuleHostMap();
         const hosts = [];
         for (const info of infos) {
-            const ruleId = info.rule && info.rule.ruleId;
-            const host = ruleId !== undefined ? map.get(ruleId) : undefined;
+            const rule = info.rule || {};
+            const host = rule.ruleId !== undefined ? map.get(ruleKey(rule.rulesetId, rule.ruleId)) : undefined;
             if (host) hosts.push(host);
         }
 
@@ -505,6 +552,16 @@ async function recordNetBlocks(tabId) {
 
         return infos.length;
     } catch (error) {
+        // Un fallo de cuota NO significa «no hubo bloqueos»: se avisa una vez y se conserva el contador.
+        const mensaje = String((error && error.message) || error);
+        if (mensaje.indexOf('MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL') !== -1) {
+            if (!cuotaAvisada) {
+                cuotaAvisada = true;
+                console.warn('[AdBlockNitro] cuota de getMatchedRules agotada: el contador de red se actualizará más despacio');
+            }
+        } else {
+            console.error('[AdBlockNitro] recordNetBlocks:', mensaje);
+        }
         return 0;
     }
 }
@@ -523,9 +580,15 @@ const HANDLERS = {
     },
 
     async resetStats() {
+        // El reset entra en la COLA como una mutación más. Si se escribe por fuera, un `mutateStats` ya
+        // encolado reescribe los contadores viejos al terminar y los números reaparecen (ABN-058).
+        statsResetAt = Date.now();
         lastNetTimestamp.clear();
-        await chrome.storage.local.set({ stats: emptyStats(), hosts: [] });
-        return { success: true, stats: emptyStats() };
+        const stats = await mutateStats((actual, hosts) => {
+            Object.assign(actual, emptyStats());
+            hosts.clear();
+        });
+        return { success: true, stats };
     },
 
     async getEnabled() {
@@ -600,20 +663,28 @@ const HANDLERS = {
         return { success: true, domain, disabled, total: recortados.length };
     },
 
+    // ABN-056: este handler ya NO calcula `playerOffForSite`. Antes usaba una variable `domain` que no
+    // existía en su ámbito: con `playerOffSites` vacío el closure nunca se ejecutaba y parecía
+    // funcionar; en cuanto el usuario apagaba las funciones de vídeo en un sitio, lanzaba
+    // `ReferenceError` y el popup pintaba el recorte y la precarga como apagados. Ese dato por sitio lo
+    // devuelve `getCurrentSiteMode`, que es su única fuente.
     async getBufferSettings() {
         const state = await getState();
         return {
             trimBackBuffer: state.trimBackBuffer,
             trimSeconds: state.trimSeconds,
             prefetchMinutes: state.prefetchMinutes,
-            playerOffForSite: state.playerOffSites.some((entrada) => domainMatches(domain, entrada)),
         };
     },
 
+    // Actualización PARCIAL: se aplica solo lo que llega y se conserva el resto del estado. Antes se
+    // reescribían los tres campos con lo que mandara la UI, así que tocar la precarga reseteaba el
+    // recorte (`trimBackBuffer:false`) y su ventana a 60 s (L-06, ABN-056).
     async setBufferSettings(message) {
-        const trimBackBuffer = message.trimBackBuffer === true;
-        const trimSeconds = [30, 60, 120].indexOf(Number(message.trimSeconds)) !== -1 ? Number(message.trimSeconds) : 60;
-        const prefetchMinutes = [0, 5, 10, 20].indexOf(Number(message.prefetchMinutes)) !== -1 ? Number(message.prefetchMinutes) : 0;
+        const state = await getState();
+        const trimBackBuffer = typeof message.trimBackBuffer === 'boolean' ? message.trimBackBuffer : state.trimBackBuffer;
+        const trimSeconds = [30, 60, 120].indexOf(Number(message.trimSeconds)) !== -1 ? Number(message.trimSeconds) : state.trimSeconds;
+        const prefetchMinutes = [0, 5, 10, 20].indexOf(Number(message.prefetchMinutes)) !== -1 ? Number(message.prefetchMinutes) : state.prefetchMinutes;
         await chrome.storage.local.set({ trimBackBuffer, trimSeconds, prefetchMinutes });
         notifyAllTabs({ action: 'bufferChanged', trimBackBuffer, trimSeconds, prefetchMinutes });
         return { success: true, trimBackBuffer, trimSeconds, prefetchMinutes };
@@ -767,6 +838,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
     lastNetTimestamp.delete(tabId);
+    lastNetQuery.delete(tabId);
 });
 
 chrome.runtime.onInstalled.addListener(async (details) => {

@@ -430,13 +430,10 @@ function updateStealthDesc(active) {
     });
   }
 
+  // ABN-056: se manda SOLO lo que ha cambiado. Antes se recomponían los tres campos desde la UI, con
+  // `trimSeconds: 60` fijo, así que tocar la precarga desactivaba el recorte y perdía la ventana elegida.
   async function guardarBuffer(cambios) {
-    const actual = {
-      trimBackBuffer: nodes.trimToggle.checked,
-      trimSeconds: 60,
-      prefetchMinutes: nodes.prefetchToggle.checked ? Number(nodes.prefetchMinutes.value) || 10 : 0,
-    };
-    const response = await send({ action: 'setBufferSettings', ...actual, ...cambios });
+    const response = await send({ action: 'setBufferSettings', ...cambios });
     if (!response || !response.success) {
       showToast('No se pudo guardar el ajuste de buffer');
       return null;
@@ -453,7 +450,8 @@ function updateStealthDesc(active) {
   });
 
   nodes.prefetchToggle.addEventListener('change', async () => {
-    const response = await guardarBuffer({});
+    const minutos = nodes.prefetchToggle.checked ? (Number(nodes.prefetchMinutes.value) || 10) : 0;
+    const response = await guardarBuffer({ prefetchMinutes: minutos });
     if (!response) nodes.prefetchToggle.checked = !nodes.prefetchToggle.checked;
     else showToast(response.prefetchMinutes > 0 ? 'Precarga activada · recargando' : 'Precarga desactivada');
     if (response) setTimeout(() => chrome.tabs.reload(), 600);
@@ -461,7 +459,7 @@ function updateStealthDesc(active) {
 
   nodes.prefetchMinutes.addEventListener('change', async () => {
     if (!nodes.prefetchToggle.checked) return;
-    await guardarBuffer({});
+    await guardarBuffer({ prefetchMinutes: Number(nodes.prefetchMinutes.value) || 10 });
     setTimeout(() => chrome.tabs.reload(), 600);
   });
 
