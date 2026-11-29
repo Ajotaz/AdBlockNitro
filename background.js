@@ -1,15 +1,15 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.12                                          ║
+ * ║  Nitrosen v1.3.0                                               ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
- * ║  Licensed under the AdBlockNitro License Agreement.           ║
+ * ║  GitHub: https://github.com/Ajotaz/nitrosen                   ║
+ * ║  Licensed under the Nitrosen License Agreement.               ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-// AdBlockNitro — Service worker.
+// Nitrosen — Service worker.
 //
 // Es la ÚNICA fuente de verdad del estado y el único sitio que habla con la API de DNR.
 // Responsabilidades:
@@ -43,7 +43,7 @@ const MAX_TRACKED_HOSTS = 500;
 const STORAGE_KEYS = [
     'enabled', 'mode', 'siteSettings', 'whitelist', 'blacklist',
     'blocklistMode', 'blockConsentBanners', 'stealthMode', 'strictMode', 'playerRecovery',
-    'trimBackBuffer', 'trimSeconds', 'prefetchMinutes', 'playerOffSites', 'stats', 'hosts',
+    'trimBackBuffer', 'trimSeconds', 'prefetchMinutes', 'playerOffSites', 'debugLog', 'stats', 'hosts',
 ];
 
 const DEFAULT_STATE = {
@@ -71,6 +71,9 @@ const DEFAULT_STATE = {
     // ABN-051: sitios donde el usuario desactiva las funciones de vídeo (recuperación, recorte y
     // precarga). Un sitio que se lleva mal con los ganchos del reproductor y no queremos desinstalar.
     playerOffSites: [],
+    // ABN-075: registro de diagnóstico para ver qué hace la extensión en una web concreta.
+    // Apagado por defecto: escribe en la consola y en el DOM, así que no debe estar siempre.
+    debugLog: false,
 };
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -94,6 +97,7 @@ async function getState() {
         prefetchMinutes: [0, 5, 10, 20].indexOf(Number(stored.prefetchMinutes)) !== -1 ? Number(stored.prefetchMinutes) : 0,
         playerOffSites: Array.isArray(stored.playerOffSites) ? stored.playerOffSites.slice(0, 200) : [],
         stealthMode: stored.stealthMode !== false,
+        debugLog: stored.debugLog === true,
     };
 }
 
@@ -179,7 +183,7 @@ function loadStaticFilters() {
             .then((res) => res.json())
             .then((rules) => rules.filter((rule) => rule && rule.condition && rule.condition.urlFilter))
             .catch((error) => {
-                console.error('[AdBlockNitro] no se pudo leer rules.json:', error);
+                console.error('[Nitrosen] no se pudo leer rules.json:', error);
                 return [];
             });
     }
@@ -276,7 +280,7 @@ async function replaceDynamicRules(rules) {
             addRules: rules,
         });
     } catch (error) {
-        console.error('[AdBlockNitro] error actualizando reglas dinámicas:', error);
+        console.error('[Nitrosen] error actualizando reglas dinámicas:', error);
     }
 }
 
@@ -288,7 +292,7 @@ async function setStaticRulesetEnabled(enabled) {
             await chrome.declarativeNetRequest.updateEnabledRulesets({ disableRulesetIds: STATIC_RULESETS });
         }
     } catch (error) {
-        console.error('[AdBlockNitro] error activando los rulesets:', error);
+        console.error('[Nitrosen] error activando los rulesets:', error);
     }
 }
 
@@ -323,7 +327,7 @@ async function unregisterMainScript() {
             await chrome.scripting.unregisterContentScripts({ ids: [MAIN_SCRIPT_ID] });
         }
     } catch (error) {
-        console.warn('[AdBlockNitro] no se pudo desregistrar el script MAIN:', error);
+        console.warn('[Nitrosen] no se pudo desregistrar el script MAIN:', error);
     }
 }
 
@@ -355,7 +359,7 @@ async function syncMainScript(state) {
     try {
         await chrome.scripting.registerContentScripts([config]);
     } catch (error) {
-        console.error('[AdBlockNitro] no se pudo registrar el script MAIN:', error);
+        console.error('[Nitrosen] no se pudo registrar el script MAIN:', error);
     }
 }
 
@@ -374,7 +378,7 @@ function syncAll() {
             await syncMainScript(state);
             return state;
         })
-        .catch((error) => console.error('[AdBlockNitro] syncAll:', error));
+        .catch((error) => console.error('[Nitrosen] syncAll:', error));
     return syncChain;
 }
 
@@ -433,7 +437,7 @@ function mutateStats(mutator) {
             return stats;
         })
         .catch((error) => {
-            console.error('[AdBlockNitro] mutateStats:', error);
+            console.error('[Nitrosen] mutateStats:', error);
             return emptyStats();
         });
     return statsChain;
@@ -471,7 +475,7 @@ async function loadRuleHostMap() {
         const indice = await response.json();
         for (const [id, host] of Object.entries(indice)) map.set(ruleKey(generatedRuleset, Number(id)), host);
     } catch (error) {
-        console.warn('[AdBlockNitro] sin índice de hosts: los bloqueos del ruleset generado no podrán atribuirse a un dominio', error);
+        console.warn('[Nitrosen] sin índice de hosts: los bloqueos del ruleset generado no podrán atribuirse a un dominio', error);
     }
 
     // 2) Solo los bloqueos de la lista curada (92 reglas): el índice generado no distingue allow/block,
@@ -485,7 +489,7 @@ async function loadRuleHostMap() {
             if (match) map.set(ruleKey(curatedRuleset, rule.id), match[1].toLowerCase());
         }
     } catch (error) {
-        console.warn('[AdBlockNitro] no se pudo mapear rules.json', error);
+        console.warn('[Nitrosen] no se pudo mapear rules.json', error);
     }
 
     // 3) Reglas dinámicas (whitelist / modo lista de bloqueo): no pertenecen a ningún ruleset estático.
@@ -557,10 +561,10 @@ async function recordNetBlocks(tabId) {
         if (mensaje.indexOf('MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL') !== -1) {
             if (!cuotaAvisada) {
                 cuotaAvisada = true;
-                console.warn('[AdBlockNitro] cuota de getMatchedRules agotada: el contador de red se actualizará más despacio');
+                console.warn('[Nitrosen] cuota de getMatchedRules agotada: el contador de red se actualizará más despacio');
             }
         } else {
-            console.error('[AdBlockNitro] recordNetBlocks:', mensaje);
+            console.error('[Nitrosen] recordNetBlocks:', mensaje);
         }
         return 0;
     }
@@ -709,6 +713,18 @@ const HANDLERS = {
         return { success: true, strictMode };
     },
 
+    async getDebugLog() {
+        const state = await getState();
+        return { debugLog: state.debugLog };
+    },
+
+    async setDebugLog(message) {
+        const debugLog = message.debugLog === true;
+        await chrome.storage.local.set({ debugLog });
+        notifyAllTabs({ action: 'debugChanged', debugLog });
+        return { success: true, debugLog };
+    },
+
     async getStealthMode() {
         const state = await getState();
         return { stealthMode: state.stealthMode };
@@ -741,6 +757,7 @@ const HANDLERS = {
             trimSeconds: state.trimSeconds,
             prefetchMinutes: state.prefetchMinutes,
             playerOffForSite: state.playerOffSites.some((entrada) => domainMatches(domain, entrada)),
+            debugLog: state.debugLog,
         };
     },
 
@@ -829,7 +846,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     Promise.resolve(handler(message, sender)).then(
         (result) => sendResponse(result === undefined ? { success: true } : result),
         (error) => {
-            console.error('[AdBlockNitro] error en', message.action, error);
+            console.error('[Nitrosen] error en', message.action, error);
             sendResponse({ success: false, error: String((error && error.message) || error) });
         }
     );
@@ -842,7 +859,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.runtime.onInstalled.addListener(async (details) => {
-    console.log('[AdBlockNitro] instalado/actualizado:', details.reason);
+    console.log('[Nitrosen] instalado/actualizado:', details.reason);
     await ensureDefaults();
     await syncAll();
 });
@@ -854,5 +871,5 @@ chrome.runtime.onStartup.addListener(async () => {
 
 // Estado inicial al arrancar el service worker (también tras hibernar).
 ensureDefaults().then(syncAll).catch((error) => {
-    console.error('[AdBlockNitro] arranque:', error);
+    console.error('[Nitrosen] arranque:', error);
 });

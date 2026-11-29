@@ -1,8 +1,8 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.12 — reproductor resiliente (mundo MAIN)    ║
+ * ║  Nitrosen v1.3.0 — reproductor resiliente (mundo MAIN)         ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
- * ║  Licensed under the AdBlockNitro License Agreement.           ║
+ * ║  Licensed under the Nitrosen License Agreement.               ║
  * ╚═══════════════════════════════════════════════════════════════╝
  *
  * ABN-047. Qué problema resuelve, medido en docs/VERIFICATION.md §8:
@@ -31,10 +31,88 @@
     var ATR_TRIM = 'data-media-trim';    // ABN-049: 30 | 60 | 120 (segundos que se conservan)
     var ATR_PREFETCH = 'data-media-prefetch'; // ABN-048: 5 | 10 | 20 (minutos por delante)
     var POS_KEY = '_mts';                // ABN-057: sin las iniciales del proyecto
-    var MAX_INTENTOS = 3;          // por reproductor y ventana de tiempo
+    var MAX_INTENTOS = 3;          // por PÁGINA y ventana de tiempo (ABN-076: antes era por instancia)
     var VENTANA_INTENTOS = 300000; // 5 minutos
     var BUFFER_AGOTADO_MS = 15000; // buffering sin avanzar ⇒ intentar recuperar
     var ESPERA_ITEM_MS = 9000;     // margen para que `load()` deje el medio listo
+
+    // ── Registro de diagnóstico (ABN-075) ───────────────────────────────────────
+    // Solo con el interruptor del popup encendido. Escribe en la consola de la página y en un
+    // `<script type="application/json" data-abn-log="player">` para que el popup pueda copiarlo.
+    // Con el interruptor apagado no hay ni atributo ni escritura: no hay nada que detectar.
+    var LOG_ATTR = 'data-media-log';
+    var logActivo = false;
+    var logBuffer = [];
+    var logSucio = false;
+
+    function logEncendido() {
+        try { return document.documentElement.getAttribute(LOG_ATTR) === '1'; } catch (e) { return false; }
+    }
+
+    function volcarLog() {
+        if (logSucio) return;
+        logSucio = true;
+        setTimeout(function () {
+            logSucio = false;
+            try {
+                var sink = document.querySelector('script[data-abn-log="player"]');
+                if (!sink) {
+                    sink = document.createElement('script');
+                    sink.type = 'application/json';
+                    sink.setAttribute('data-abn-log', 'player');
+                    (document.head || document.documentElement).appendChild(sink);
+                }
+                sink.textContent = JSON.stringify(logBuffer);
+            } catch (e) { /* nodo aún no disponible */ }
+        }, 400);
+    }
+
+    function registro(mensaje, datos) {
+        if (!logActivo) return;
+        var entrada = { at: Date.now(), m: mensaje };
+        if (datos !== undefined) entrada.d = datos;
+        logBuffer.push(entrada);
+        if (logBuffer.length > 150) logBuffer.shift();
+        volcarLog();
+        try { console.log('[abn:player]', mensaje, datos === undefined ? '' : datos); } catch (e) { /* noop */ }
+    }
+
+    /** Instantánea barata del `<video>` para saber en qué estado estaba cuando falló. */
+    function estadoVideo(video) {
+        try {
+            var b = video.buffered;
+            var delante = 0;
+            for (var i = 0; i < b.length; i++) {
+                if (video.currentTime >= b.start(i) && video.currentTime <= b.end(i)) delante = b.end(i) - video.currentTime;
+            }
+            return {
+                t: Math.round((video.currentTime || 0) * 10) / 10,
+                rs: video.readyState,
+                ns: video.networkState,
+                pausa: !!video.paused,
+                colchon: Math.round(delante * 10) / 10,
+                err: video.error ? video.error.code : 0,
+            };
+        } catch (e) {
+            return { error: e.message };
+        }
+    }
+
+    // ABN-076: el cupo de recuperaciones es de la PÁGINA, no de cada reproductor. Un sitio que recrea
+    // el player (o el vídeo) reiniciaba el cupo y la recuperación recargaba el medio en bucle.
+    var intentosPagina = [];
+
+    function quedaCupo() {
+        var t = Date.now();
+        intentosPagina = intentosPagina.filter(function (marca) { return t - marca < VENTANA_INTENTOS; });
+        return intentosPagina.length < MAX_INTENTOS;
+    }
+
+    logActivo = logEncendido();
+    try {
+        new MutationObserver(function () { logActivo = logEncendido(); })
+            .observe(document.documentElement, { attributes: true, attributeFilter: [LOG_ATTR] });
+    } catch (e) { /* sin MutationObserver no hay conmutación en caliente */ }
 
     /** El interruptor está activo salvo que el popup lo apague expresamente. */
     function activo() {
@@ -44,6 +122,78 @@
     }
 
     var reproductores = [];
+
+    // ── ABN-078 · Cortar el popunder ANTES de que abra la pestaña ───────────────
+    // Mientras hay un vídeo reproduciéndose, `window.open` hacia otro sitio devuelve `null`: no se
+    // crea la pestaña, que es lo que se lleva el foco y deja el vídeo en pausa. Con las funciones de
+    // vídeo apagadas para el sitio, o sin vídeo en marcha, se deja pasar el `open` nativo.
+    var openNativo = window.open;
+
+    function sitioDe(url) {
+        try {
+            return new URL(url, location.href).hostname.toLowerCase();
+        } catch (error) {
+            return '';
+        }
+    }
+
+    function mismoSitio(a, b) {
+        function base(host) {
+            return String(host || '').toLowerCase().split('.').slice(-2).join('.');
+        }
+        return !!a && !!b && base(a) === base(b);
+    }
+
+    // ABN-078: el anuncio de cuevana salta en el MISMO clic de play, cuando el vídeo todavía no
+    // está reproduciendo. Se recuerda el último clic dentro del reproductor y se usa como disparador.
+    var ultimoClicVideo = 0;
+
+    function clicEnVideo(evento) {
+        var objetivo = evento.target;
+        if (!objetivo) return;
+        if (objetivo.tagName === 'VIDEO') { ultimoClicVideo = Date.now(); return; }
+        var video = document.querySelector('video');
+        if (!video) return;
+        var caja = video.getBoundingClientRect();
+        if (!caja.width || !caja.height) return;
+        var x = evento.clientX;
+        var y = evento.clientY;
+        if (x >= caja.left && x <= caja.right && y >= caja.top && y <= caja.bottom) ultimoClicVideo = Date.now();
+    }
+
+    try {
+        document.addEventListener('pointerdown', clicEnVideo, true);
+        document.addEventListener('click', clicEnVideo, true);
+    } catch (error) { /* sin captura no hay clic recordado */ }
+
+    function hayVideoEnMarcha() {
+        var videos = document.querySelectorAll('video');
+        for (var i = 0; i < videos.length; i++) {
+            if (!videos[i].paused && videos[i].currentTime > 0 && videos[i].readyState >= 2) return true;
+        }
+        return false;
+    }
+
+    try {
+        var openEnvuelto = function (url) {
+            var destino = url === undefined || url === null ? '' : String(url);
+            var clicReciente = ultimoClicVideo > 0 && (ahora() - ultimoClicVideo) < 2500;
+            if (activo() && (hayVideoEnMarcha() || clicReciente) && !mismoSitio(sitioDe(destino), location.hostname)) {
+                registro('popup:bloqueado', { url: destino.slice(0, 120) });
+                return null;
+            }
+            return openNativo.apply(window, arguments);
+        };
+        Object.defineProperty(openEnvuelto, 'name', { value: 'open', configurable: true });
+        Object.defineProperty(openEnvuelto, 'toString', {
+            value: function toString() { return openNativo.toString(); },
+            configurable: true,
+            enumerable: false,
+        });
+        window.open = openEnvuelto;
+    } catch (error) {
+        /* si el sitio define `open` de forma no configurable, se queda el nativo */
+    }
 
     // Posición guardada por URL: sobrevive a una recarga sin tocar nada del sitio.
     function guardarPosicion(url, posicion) {
@@ -156,8 +306,12 @@
 
         var t = ahora();
         estado.intentos = estado.intentos.filter(function (marca) { return t - marca < VENTANA_INTENTOS; });
-        if (estado.intentos.length >= MAX_INTENTOS) return;
+        if (estado.intentos.length >= MAX_INTENTOS || !quedaCupo()) {
+            registro('jw:recuperar:limite', { motivo: motivo, intentos: estado.intentos.length, pagina: intentosPagina.length });
+            return;
+        }
         estado.intentos.push(t);
+        intentosPagina.push(t);
 
         var player = estado.player;
 
@@ -179,9 +333,11 @@
         }
         if (!item || !player.load) return;
 
+        registro('jw:recuperar:inicio', { motivo: motivo, posicion: Math.round(posicion), intentos: estado.intentos.length });
         try {
             player.load(item);
         } catch (error) {
+            registro('jw:recuperar:load-error', { error: error.message });
             return;
         }
 
@@ -197,11 +353,12 @@
             }
             if (!listo && ahora() - inicio < ESPERA_ITEM_MS) return;
             clearInterval(espera);
+            registro('jw:recuperar:listo', { listo: listo, esperaMs: ahora() - inicio, posicion: Math.round(posicion) });
             try {
                 if (posicion > 0) player.seek(posicion);
                 player.play();
             } catch (error) {
-                /* si el sitio bloquea el play, no insistimos */
+                registro('jw:recuperar:play-error', { error: error.message });
             }
         }, 500);
     }
@@ -229,11 +386,27 @@
 
         var ultimaRecuperacion = 0;
         function rescatar() {
+            if (!logActivo) {
+                /* sin registro no se paga ni una comprobación extra */
+            }
+            registro('vid:rescatar', Object.assign({ motivo: 'evento' }, estadoVideo(video)));
             if (!activo() || !navigator.onLine) return;
             // ABN-053: con DRM no se recarga el medio; solo se pausa y se reanuda.
-            if (tieneDRM(video)) return;
-            if (ahora() - ultimaRecuperacion < VENTANA_INTENTOS) return;
+            if (tieneDRM(video)) {
+                registro('vid:rescatar:omitido', { motivo: 'drm' });
+                return;
+            }
+            if (ahora() - ultimaRecuperacion < VENTANA_INTENTOS) {
+                registro('vid:rescatar:omitido', { motivo: 'espera', faltanMs: VENTANA_INTENTOS - (ahora() - ultimaRecuperacion) });
+                return;
+            }
+            if (!quedaCupo()) {
+                registro('vid:rescatar:omitido', { motivo: 'cupo de pagina', pagina: intentosPagina.length });
+                return;
+            }
             ultimaRecuperacion = ahora();
+            intentosPagina.push(ahora());
+            registro('vid:rescatar:load', estadoVideo(video));
             try {
                 var posicion = video.currentTime;
                 video.load();
@@ -241,16 +414,30 @@
                 var promesa = video.play();
                 if (promesa && promesa.catch) promesa.catch(function () {});
             } catch (error) {
-                /* nada que hacer */
+                registro('vid:rescatar:error', { error: error.message });
             }
         }
 
         video.addEventListener('error', rescatar);
         video.addEventListener('stalled', function () {
+            var antes = estadoVideo(video);
             setTimeout(function () {
-                if (video.readyState < 2 && !video.paused) rescatar();
+                if (video.readyState < 2 && !video.paused) {
+                    registro('vid:stalled:15s', Object.assign({ antes: antes }, estadoVideo(video)));
+                    rescatar();
+                } else {
+                    registro('vid:stalled:recuperado', Object.assign({ antes: antes }, estadoVideo(video)));
+                }
             }, BUFFER_AGOTADO_MS);
         });
+
+        // Traza de por qué se para: quién pausa, cuándo se queda sin datos y cuándo vuelve.
+        ['waiting', 'pause', 'play', 'emptied', 'ended'].forEach(function (evento) {
+            video.addEventListener(evento, function () {
+                registro('vid:' + evento, estadoVideo(video));
+            });
+        });
+        registro('vid:vigilado', Object.assign({ src: String(video.currentSrc || video.src || '').slice(0, 80) }, estadoVideo(video)));
     }
 
     function escanearVideos() {

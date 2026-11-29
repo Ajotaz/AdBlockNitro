@@ -1,17 +1,17 @@
 <!--
   ╔═══════════════════════════════════════════════════════════════╗
-  ║  AdBlockNitro v1.1.0                                          ║
+  ║  Nitrosen v1.3.0                                              ║
   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
   ║  Contact: contact@ajotaz.com                                  ║
-  ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
-  ║  Licensed under the AdBlockNitro License Agreement.          ║
+  ║  GitHub: https://github.com/Ajotaz/nitrosen                  ║
+  ║  Licensed under the Nitrosen License Agreement.              ║
   ║  See LICENSE for full terms.                                  ║
   ╚═══════════════════════════════════════════════════════════════╝
 -->
 
 # 🤝 Guía de Contribución
 
-¡Gracias por tu interés en mejorar AdBlockNitro! Este documento explica cómo puedes colaborar.
+¡Gracias por tu interés en mejorar Nitrosen! Este documento explica cómo puedes colaborar.
 
 ---
 
@@ -48,7 +48,7 @@ Antes de reportar, verifica:
 
 **Entorno:**
 - Versión de Chrome: [ej. 126.0.6478.63]
-- Versión de AdBlockNitro: [ej. 1.1.0]
+- Versión de Nitrosen: [ej. 1.3.0]
 - Sistema operativo: [ej. Windows 11 / macOS 14 / Ubuntu 24.04]
 - URL donde ocurre: [ej. https://ejemplo.com]
 
@@ -77,8 +77,8 @@ Las sugerencias son bienvenidas. Abre un issue con la etiqueta `enhancement` y d
 2. **Clona** tu fork:
 
 ```bash
-git clone https://github.com/Ajotaz/AdBlockNitro.git
-cd AdBlockNitro
+git clone https://github.com/Ajotaz/nitrosen.git
+cd nitrosen
 ```
 
 3. **Carga la extensión en Chrome:**

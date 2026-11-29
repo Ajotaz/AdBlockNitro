@@ -1,15 +1,15 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.12                                          ║
+ * ║  Nitrosen v1.3.0                                               ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
- * ║  Licensed under the AdBlockNitro License Agreement.           ║
+ * ║  GitHub: https://github.com/Ajotaz/nitrosen                   ║
+ * ║  Licensed under the Nitrosen License Agreement.               ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-// AdBlockNitro — Capa 3: neutralización de APIs de publicidad y seguimiento.
+// Nitrosen — Capa 3: neutralización de APIs de publicidad y seguimiento.
 //
 // IMPORTANTE: este archivo se ejecuta en el mundo MAIN de la página. Lo registra el
 // service worker con chrome.scripting.registerContentScripts({ world: 'MAIN' }) y solo
@@ -453,6 +453,6 @@
     try { if ('getInterestGroupAdAuctionData' in navigator) navigator.getInterestGroupAdAuctionData = noopPromiseNull; } catch (e) {}
 
     try {
-        console.debug('[AdBlockNitro] capa MAIN activa (APIs de publicidad neutralizadas)');
+        console.debug('[Nitrosen] capa MAIN activa (APIs de publicidad neutralizadas)');
     } catch (e) { /* noop */ }
 })();

@@ -1,8 +1,8 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.1.0 — snippets (mundo MAIN)                  ║
+ * ║  Nitrosen v1.3.0 — snippets (mundo MAIN)                      ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
- * ║  Licensed under the AdBlockNitro License Agreement.           ║
+ * ║  Licensed under the Nitrosen License Agreement.               ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
@@ -214,7 +214,7 @@
             } catch (e) { /* una regla rota no debe romper la página */ }
         }
         if (applied > 0) {
-            console.debug('[AdBlockNitro] snippets aplicados (' + source + '):', applied);
+            console.debug('[Nitrosen] snippets aplicados (' + source + '):', applied);
         }
         return applied;
     }
@@ -237,7 +237,7 @@
     try {
         run();
     } catch (e) {
-        console.debug('[AdBlockNitro] snippets: fallo al aplicar', e && e.message);
+        console.debug('[Nitrosen] snippets: fallo al aplicar', e && e.message);
     }
 
     // API expuesta SOLO en la página del banco de pruebas (tests/anti-adblock/snippets-engine.html).

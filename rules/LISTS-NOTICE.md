@@ -10,7 +10,7 @@
 | EasyList (anuncios) | `202611280522` | <https://easylist.to/easylist/easylist.txt> |
 | EasyPrivacy (rastreadores) | `202611280522` | <https://easylist.to/easylist/easyprivacy.txt> |
 
-Generado: 2026-11-28
+Generado: 2026-11-29
 
 ## Licencia (importante)
 
@@ -18,7 +18,7 @@ EasyList y EasyPrivacy se distribuyen bajo **GPLv3 o CC BY-SA 3.0**. Los artefac
 directorio son obras derivadas (conversión ABP → DNR y ABP → CSS) y se distribuyen bajo
 **CC BY-SA 3.0**, con atribución a EasyList/EasyPrivacy y a sus colaboradores.
 
-Esa licencia aplica **a estos datos**, no al código de AdBlockNitro, que se rige por el
+Esa licencia aplica **a estos datos**, no al código de Nitrosen, que se rige por el
 `LICENSE` del repositorio. Al redistribuir los artefactos hay que mantener esta atribución
 y no relicenciar los datos de forma incompatible.
 

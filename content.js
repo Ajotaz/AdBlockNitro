@@ -1,15 +1,15 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.12                                          ║
+ * ║  Nitrosen v1.3.0                                               ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
- * ║  Licensed under the AdBlockNitro License Agreement.           ║
+ * ║  GitHub: https://github.com/Ajotaz/nitrosen                   ║
+ * ║  Licensed under the Nitrosen License Agreement.               ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-// AdBlockNitro — Capa 2: limpieza del DOM.
+// Nitrosen — Capa 2: limpieza del DOM.
 //
 // Qué hace:
 //   · Elimina contenedores de anuncios por selector y por dominio de origen.
@@ -153,6 +153,7 @@
         trimSeconds: 60,
         prefetchMinutes: 0,
         playerOffForSite: false,
+        debugLog: false,
         active: false,
         ready: false,
     };
@@ -170,7 +171,45 @@
     let statsTimer = null;
 
     function log(...args) {
-        if (CONFIG.debug) console.debug('[AdBlockNitro]', ...args);
+        if (CONFIG.debug) console.debug('[Nitrosen]', ...args);
+    }
+
+    // ABN-075: registro de diagnóstico que el popup puede copiar. Se guarda en memoria y, si está
+    // encendido, se publica en <html> para que la capa MAIN escriba sus propias trazas.
+    const logRing = [];
+    const LOG_ATTR = 'data-media-log';
+
+    function registrar(mensaje, datos) {
+        if (!state.debugLog) return;
+        const entrada = { at: Date.now(), f: 'content', m: mensaje };
+        if (datos !== undefined) entrada.d = datos;
+        logRing.push(entrada);
+        if (logRing.length > 150) logRing.shift();
+    }
+
+    /** Une las trazas de la capa MAIN (`player.js` y `netwatch.js`) con las de este script. */
+    function leerLogCompleto() {
+        const lineas = logRing.slice();
+        for (const fuente of ['player', 'net']) {
+            try {
+                const sink = document.querySelector('script[data-abn-log="' + fuente + '"]');
+                if (!sink || !sink.textContent) continue;
+                const suyas = JSON.parse(sink.textContent);
+                if (Array.isArray(suyas)) {
+                    for (const linea of suyas) lineas.push(Object.assign({ f: fuente }, linea));
+                }
+            } catch (e) { /* el sink se está reescribiendo */ }
+        }
+        lineas.sort((a, b) => (a.at || 0) - (b.at || 0));
+        return lineas.slice(-150);
+    }
+
+    function aplicarLog() {
+        try {
+            const doc = document.documentElement;
+            if (state.debugLog) doc.setAttribute(LOG_ATTR, '1');
+            else doc.removeAttribute(LOG_ATTR);
+        } catch (e) { /* sin DOM todavía */ }
     }
 
     // ── Selectores ──────────────────────────────────────────────────────────
@@ -706,13 +745,26 @@
             state.trimSeconds = response.trimSeconds || 60;
             state.prefetchMinutes = response.prefetchMinutes || 0;
             state.playerOffForSite = response.playerOffForSite === true;
+            state.debugLog = response.debugLog === true;
             state.ready = true;
+            aplicarLog();
         }
     }
 
     function onRuntimeMessage(message, sender, sendResponse) {
         // ABN-074: el popup pregunta si este sitio lleva callado. Lo escribe `netwatch.js` en <html>
         // solo mientras hay silencio anómalo; aquí únicamente se lee.
+        if (message && message.action === 'getLog') {
+            sendResponse({ success: true, lineas: leerLogCompleto() });
+            return true;
+        }
+        if (message && message.action === 'debugChanged') {
+            state.debugLog = message.debugLog === true;
+            aplicarLog();
+            registrar('debug:' + (state.debugLog ? 'on' : 'off'), { url: location.href.slice(0, 100) });
+            sendResponse({ success: true });
+            return true;
+        }
         if (message && message.action === 'getNetState') {
             const crudo = document.documentElement.getAttribute('data-net-silent');
             const segundos = Number(crudo);

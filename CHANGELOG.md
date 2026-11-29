@@ -1,4 +1,4 @@
-# Changelog — AdBlockNitro
+# Changelog — Nitrosen
 
 Todas las versiones notables de la extensión. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado
@@ -6,6 +6,43 @@ Todas las versiones notables de la extensión. Formato basado en
 
 Cada versión corresponde a un tag `vX.Y.Z` en este repositorio. El paquete instalable se
 genera desde el árbol del tag (`manifest.json` en la raíz).
+
+> Las entradas anteriores a la 1.3.0 hablan de **AdBlockNitro** porque así se llamaba el producto
+> entonces. No se reescribe el historial (ABN-081).
+
+---
+
+## [1.3.0] — 2026-11-29
+
+### Cambiado
+- **El producto pasa a llamarse Nitrosen.** Es el nombre del dominio desde hace varias versiones; ahora
+  también el de la extensión, el popup, la web y el ZIP. Sin cambios de fondo: mismos permisos, mismas
+  listas y cero peticiones de red.
+- **El repositorio pasa de `Ajotaz/AdBlockNitro` a `Ajotaz/nitrosen`.**
+- **El paquete se llama `Nitrosen-vX.Y.Z.zip`.** Las descargas de las versiones anteriores siguen
+  apuntando a su asset original, que no se ha renombrado.
+
+  ⚠️ **Si tenías la extensión cargada descomprimida, perderás los ajustes.** Chrome deriva el ID de una
+  extensión desempaquetada de la ruta de su carpeta, y `chrome.storage.local` va por ID: al cambiar la
+  carpeta, el ID es otro y las listas, el modo y las estadísticas empiezan de cero. Todavía no hay
+  exportar/importar ajustes (sería otro ítem). Instalada desde la Chrome Web Store no te afecta.
+
+### Corregido
+- **El interruptor de diagnóstico no guardaba el estado.** Se marcaba en el popup pero no se escribía en el
+  almacenamiento, así que al reabrir el popup (o reiniciar el navegador) volvía a «desactivado» y no había
+  registro. Ahora persiste y se relee el estado real (ABN-075).
+- **Los anuncios ya no abren una pestaña al buscar en el vídeo.** Con un vídeo reproduciéndose,
+  `window.open` hacia otro sitio se corta antes de crear la pestaña (la que se llevaba el foco y dejaba la
+  reproducción en pausa). Cubre también el clic de **play** (el anuncio salta antes de que el vídeo empiece).
+- **La recuperación del reproductor podía recargar el vídeo en bucle.** El cupo de intentos era por
+  instancia del reproductor: en webs que recrean el player (o al cambiar de episodio) el contador volvía a
+  cero y se recargaba el medio cada ~15 s. Ahora el cupo es de la página (3 por 5 minutos, ABN-076).
+
+### Añadido
+- **Registro de diagnóstico** (apagado por defecto). En Configuración → Diagnóstico: escribe en la consola
+  lo que hace la extensión (recuperación del reproductor, recorte, precarga y silencio de las conexiones)
+  y el botón «Copiar registro de esta pestaña» lo deja listo para pegar. Con el interruptor apagado no se
+  escribe nada ni queda atributo en el DOM.
 
 ---
 

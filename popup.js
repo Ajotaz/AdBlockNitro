@@ -1,15 +1,15 @@
 /**
  * ╔═══════════════════════════════════════════════════════════════╗
- * ║  AdBlockNitro v1.2.12                                          ║
+ * ║  Nitrosen v1.3.0                                               ║
  * ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com               ║
  * ║  Contact: contact@ajotaz.com                                  ║
- * ║  GitHub: https://github.com/Ajotaz/AdBlockNitro               ║
- * ║  Licensed under the AdBlockNitro License Agreement.           ║
+ * ║  GitHub: https://github.com/Ajotaz/nitrosen                   ║
+ * ║  Licensed under the Nitrosen License Agreement.               ║
  * ║  See LICENSE for full terms.                                  ║
  * ╚═══════════════════════════════════════════════════════════════╝
  */
 
-// AdBlockNitro — Popup.
+// Nitrosen — Popup.
 //
 // Reglas que aplica este archivo:
 //   · No modificar listas como efecto colateral de otra acción (docs/LESSONS.md L-06).
@@ -28,6 +28,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         consentToggle: el('consent-toggle'),
         consentDesc: el('consent-desc'),
         stealthToggle: el('stealth-toggle'),
+        debugToggle: el('debug-toggle'),
+        debugCopy: el('debug-copy'),
+        debugOut: el('debug-out'),
     strictToggle: el('strict-toggle'),
     strictDesc: el('strict-desc'),
     playerToggle: el('player-toggle'),
@@ -132,13 +135,30 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ── Carga de estado ─────────────────────────────────────────────────────
 
+    /** Pide a la pestaña activa el registro unificado (MAIN + content) y lo formatea para copiar. */
+    async function recogerLog() {
+        if (!currentTabId) return '';
+        try {
+            const respuesta = await chrome.tabs.sendMessage(currentTabId, { action: 'getLog' });
+            const lineas = (respuesta && respuesta.lineas) || [];
+            return lineas.map((linea) => {
+                const hora = new Date(linea.at || Date.now()).toLocaleTimeString('es-ES', { hour12: false });
+                const datos = linea.d === undefined || linea.d === null ? '' : ' ' + JSON.stringify(linea.d);
+                return hora + ' [' + (linea.f || '?') + '] ' + linea.m + datos;
+            }).join('\n');
+        } catch (e) {
+            return '';
+        }
+    }
+
     async function loadState() {
-        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, strictResponse, playerResponse, bufferResponse] = await Promise.all([
+        const [enabledResponse, blocklistResponse, modeResponse, consentResponse, stealthResponse, debugResponse, strictResponse, playerResponse, bufferResponse] = await Promise.all([
             send({ action: 'getEnabled' }),
             send({ action: 'getBlocklistMode' }),
             send({ action: 'getMode' }),
             send({ action: 'getConsentBlocking' }),
             send({ action: 'getStealthMode' }),
+        send({ action: 'getDebugLog' }),
         send({ action: 'getStrictMode' }),
         send({ action: 'getPlayerRecovery' }),
         send({ action: 'getBufferSettings' }),
@@ -161,6 +181,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const stealth = stealthResponse.stealthMode !== false;
         nodes.stealthToggle.checked = stealth;
         updateStealthDesc(stealth);
+
+        if (nodes.debugToggle) nodes.debugToggle.checked = !!(debugResponse && debugResponse.debugLog === true);
 
         const strict = strictResponse && strictResponse.strictMode === true;
         nodes.strictToggle.checked = strict;
@@ -568,6 +590,36 @@ function updateStealthDesc(active) {
 
     nodes.settingsBtn.addEventListener('click', openSettings);
     if (nodes.netReload) nodes.netReload.addEventListener('click', () => reloadTab());
+
+    // ABN-075: el interruptor guarda de verdad el estado (antes solo se pintaba) y el botón copia el
+    // registro de la pestaña activa.
+    if (nodes.debugToggle) {
+        nodes.debugToggle.addEventListener('change', async () => {
+            try {
+                const respuesta = await send({ action: 'setDebugLog', debugLog: nodes.debugToggle.checked });
+                if (respuesta && respuesta.success) nodes.debugToggle.checked = respuesta.debugLog === true;
+            } catch (e) {
+                nodes.debugToggle.checked = !nodes.debugToggle.checked;
+            }
+        });
+    }
+
+    if (nodes.debugCopy) {
+        nodes.debugCopy.addEventListener('click', async () => {
+            const texto = await recogerLog();
+            if (nodes.debugOut) {
+                nodes.debugOut.hidden = false;
+                nodes.debugOut.textContent = texto || 'Sin líneas todavía: enciende el registro y recarga la página.';
+            }
+            try {
+                await navigator.clipboard.writeText(texto);
+                nodes.debugCopy.textContent = 'Copiado ✓';
+            } catch (e) {
+                nodes.debugCopy.textContent = 'No se pudo copiar';
+            }
+            setTimeout(() => { nodes.debugCopy.textContent = 'Copiar registro de esta pestaña'; }, 2000);
+        });
+    }
     nodes.settingsClose.addEventListener('click', closeSettings);
     nodes.settingsOverlay.addEventListener('click', (event) => {
         if (event.target === nodes.settingsOverlay) closeSettings();

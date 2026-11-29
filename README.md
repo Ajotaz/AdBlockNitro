@@ -1,22 +1,22 @@
 <!--
   ╔═══════════════════════════════════════════════════════════════╗
-  ║  AdBlockNitro v1.2.13                                          ║
+  ║  Nitrosen v1.3.0                                               ║
   ║  Copyright (c) 2026 Ajotaz — https://ajotaz.com             ║
   ║  Contact: contact@ajotaz.com                                  ║
-  ║  GitHub: https://github.com/Ajotaz/AdBlockNitro              ║
-  ║  Licensed under the AdBlockNitro License Agreement.          ║
+  ║  GitHub: https://github.com/Ajotaz/nitrosen                  ║
+  ║  Licensed under the Nitrosen License Agreement.              ║
   ║  See LICENSE for full terms.                                  ║
   ╚═══════════════════════════════════════════════════════════════╝
 -->
 
 <div align="center">
 
-# ⚡ AdBlockNitro
+# ⚡ Nitrosen
 
 **Navega sin anuncios. A velocidad Nitro.**
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Disponible%20pronto-4285F4?logo=googlechrome&logoColor=white&style=for-the-badge)](https://chrome.google.com/webstore)
-[![Versión](https://img.shields.io/badge/versión-1.2.13-0e5cc?style=for-the-badge)](https://github.com/Ajotaz/AdBlockNitro/releases)
+[![Versión](https://img.shields.io/badge/versión-1.3.0-0e5cc?style=for-the-badge)](https://github.com/Ajotaz/nitrosen/releases)
 [![Licencia](https://img.shields.io/badge/licencia-Comercial%20%7C%20Pago%20para%20Distribuir-ff4d6d?style=for-the-badge)](LICENSE)
 [![Manifest](https://img.shields.io/badge/Manifest-V3-1e293b?style=for-the-badge&logo=googlechrome)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 [![Autor](https://img.shields.io/badge/by-Ajotaz-00e5cc?style=for-the-badge)](https://ajotaz.com)
@@ -92,7 +92,7 @@ Haz clic en el icono de **⚙️ ajustes** dentro del popup para abrir el panel 
 ## 📁 Estructura del proyecto
 
 ```
-AdBlockNitro/
+nitrosen/
 ├── manifest.json              # Manifest V3
 ├── rules.json                 # Ruleset curado a mano (92 reglas)
 ├── rules/
@@ -172,7 +172,7 @@ Para licencias comerciales, distribución o consultas de uso empresarial: **cont
 
 <div align="center">
 
-**AdBlockNitro** — Navega sin anuncios. A velocidad Nitro. ⚡
+**Nitrosen** — Navega sin anuncios. A velocidad Nitro. ⚡
 
 Made with 💚 by [Ajotaz](https://ajotaz.com)
 
